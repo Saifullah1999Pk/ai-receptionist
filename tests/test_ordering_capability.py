@@ -861,3 +861,46 @@ def test_a_set_item_without_an_item_is_refused_and_holds_the_read_back():
     set_item(o, "margherita", 1, "large")
     assert not run(o, "set_item", item="", quantity=1).ok
     assert not run(o, "read_back").ok
+
+
+# Local browser order "no fries" (2026-12-26, after the second review's fixes): the fries were never set, the agent
+# "removed" them on every turn, and each refusal held the read-back and then cancelled the one the customer said yes to.
+def test_removing_what_is_not_in_the_order_does_not_hold_the_read_back():
+    o = ordering()
+    o.heard("One large chicken tikka and some fries.")
+    set_item(o, "chicken-tikka", 1, "large")
+    o.heard("Actually, no fries. That's everything.")
+    assert not set_item(o, "fries", 0).ok
+    assert run(o, "read_back").ok
+
+
+def test_a_refusal_after_the_customer_heard_the_read_back_does_not_cancel_their_yes():
+    cart = Cart()
+    o = ordering(cart)
+    set_item(o, "chicken-tikka", 1, "large")
+    read_back_heard(o)
+    o.heard("Yes.")
+    set_item(o, "fries", 0)
+    set_item(o, "margherita", 1)  # refused (no size) in the yes's turn: the order read back stands
+    assert run(o, "submit_order").ok and len(cart.orders) == 1
+
+
+# Local browser order "change at the read-back" (2026-12-26): the customer said yes, the agent called read_back again
+# instead of submit_order, the yes was thrown away, and the call went round once more.
+def test_reading_back_again_after_a_yes_says_to_send_it_instead():
+    cart = Cart()
+    o = ordering(cart)
+    set_item(o, "margherita", 1, "large")
+    read_back_heard(o)
+    o.heard("Yes.")
+    again = run(o, "read_back")
+    assert not again.ok and "submit_order" in again.message
+    assert run(o, "submit_order").ok and len(cart.orders) == 1
+
+
+def test_reading_back_again_without_a_yes_is_fine():
+    o = ordering()
+    set_item(o, "margherita", 1, "large")
+    read_back_heard(o)
+    o.heard("Sorry, what was that?")
+    assert run(o, "read_back").ok

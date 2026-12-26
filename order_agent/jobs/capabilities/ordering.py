@@ -32,6 +32,7 @@ from order_agent.model.spoken_numbers import amounts_in
 from order_agent.model.vertical import Catalogue, Item, Limits, Topping
 
 SET_ITEM, READ_BACK, SUBMIT_ORDER = "set_item", "read_back", "submit_order"
+_NOT_IN_ORDER = "That is not in the order"
 
 ENFORCES = frozenset({"menu-only", "size-needed", "quantity-limit", "read-back-first", "clear-yes", "send-once",
                       "no-answer-is-not-success"})
@@ -179,6 +180,7 @@ class OrderingCapability:
         self._version = 0  # every change counts up
         self.read_back_text = ""
         self._read_back_version: int | None = None  # the order the last read_back gave words for
+        self._read_back_turn = 0  # the customer's line it was given after
         self._said_since = ""  # what the customer has heard since that read_back
         self._heard_in_full = False
         self._yes = False
@@ -280,6 +282,8 @@ class OrderingCapability:
         first with no size, must not read back the second alone (the review of 2026-12-26). A later success for the same
         item in the same step lifts it."""
         outcome = self._set_item(arguments)
+        if outcome.message.startswith(_NOT_IN_ORDER):
+            return outcome  # what the customer wants gone is not there: nothing to ask (a local browser order, 2026-12-26)
         name = arguments.get("item")
         item = self._item(name) if isinstance(name, str) and name.strip() else None
         which = item.id if isinstance(item, Item) else " ".join(sorted(normalise(str(name or ""))))
@@ -289,7 +293,8 @@ class OrderingCapability:
         if self._finished() is not None:
             return outcome
         self._refused.add(which)
-        if self._read_back_version is not None:  # a read-back carried earlier in this step no longer counts
+        if self._read_back_version is not None and self._read_back_turn == self._turn:
+            # a read-back carried earlier in this step no longer counts; one the customer heard before stands
             self._read_back_version, self._said_since = None, ""
             self._heard_in_full = self._yes = False
             self.state = "open"
@@ -371,7 +376,7 @@ class OrderingCapability:
             wanted = sorted(t.id for t in found if t is not None)
             lines = [key for key in lines if sorted(key[2]) == wanted]
         if not lines:
-            return ToolOutcome(False, f"That is not in the order, so nothing was removed. The order now: "
+            return ToolOutcome(False, f"{_NOT_IN_ORDER}, so nothing was removed. The order now: "
                                       f"{self._describe()}.")
         if len(lines) > 1:
             which = _spoken_list([self._line_text(key) for key in lines])
@@ -440,6 +445,10 @@ class OrderingCapability:
             return refused
         if not self._lines:
             return ToolOutcome(False, "The order is empty: nothing to read back. Ask what the customer would like.")
+        if self.state == "read_back" and self._yes and self._read_back_version == self._version:
+            # local browser order "change at the read-back": a second read-back threw the yes away
+            return ToolOutcome(False, "The customer has already said yes to this order as read back: call submit_order "
+                                      "now, and do not read it back again.")
         if self._refused:
             return ToolOutcome(False, "Not yet: something the customer asked for was not set. Ask them about it, and "
                                       "set it, before reading back.")
@@ -452,6 +461,7 @@ class OrderingCapability:
         text += f", plus {_money(delivery, currency)} delivery." if delivery else "."
         self.read_back_text = text
         self._read_back_version = self._version
+        self._read_back_turn = self._turn
         self._said_since = ""
         self._heard_in_full = self._yes = False
         self.state = "open"  # until these words are heard in full (call 4fa58a7d: a second read-back never counted)
