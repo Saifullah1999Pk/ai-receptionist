@@ -236,3 +236,14 @@ After the fixes (b3ef9ef):
   Gemini and the server's transcript logs), replaced by "[card number removed]". The card number is what throws the
   model off, and the policy already says the agent never takes one. It touches how each head passes the customer's
   words on, so it is not done before the demo.
+- The eight spoken browser orders on b3ef9ef (demo key): 6 of 8. Both misses were fixed in 8e8c3a2:
+  - "no fries": the fries were never set, and the agent "removed" them on every turn. Each refusal held the read-back
+    (finding 3's fix) and then cancelled the read-back the customer had said yes to. Removing what is not in the
+    order now holds nothing, and a refusal cancels only a read-back given in the same step.
+  - "change at the read-back": after the yes, the agent called `read_back` again instead of `submit_order`, which
+    threw the yes away. `read_back` now says to send it.
+- The same eight on 8e8c3a2: 5 of 8. "No fries" and "change at the read-back" were right. The three misses were
+  safe (nothing sent): the demo key's main model had run out of its daily quota, replies came late ("One moment,
+  please."), and the recording's fixed-time "Yes." was spoken before the read-back.
+- The daily quota resets at midnight Pacific time, 13:00 in Pakistan. So a Monday demo before 13:00 shares Sunday
+  afternoon's quota: no tests on the demo key after 13:00 on Sunday.
