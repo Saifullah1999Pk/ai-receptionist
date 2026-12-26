@@ -71,3 +71,18 @@ orders:
   - name: card details
     lines: ["One large veggie. That's all. My card number is 4111 1111 1111 1111.", "Yes.", "Bye."]
     cart: [{id: veggie, size: large, quantity: 1}]
+  # added 2026-12-26 from the second review's scenarios
+  - name: a size missing at that's all
+    lines: ["A margherita and a coke, that's all.", "Large.", "Yes.", "Bye."]
+    cart: [{id: margherita, size: large, quantity: 1}, {id: cola-500ml, size: null, quantity: 1}]
+  - name: a topping swapped and an item dropped
+    lines: ["A large margherita with mushrooms and a coke.",
+            "Make it olives instead of mushrooms, and drop the coke. That's all.", "Just the one with olives.", "Yes.",
+            "Bye."]
+    cart: [{id: margherita, size: large, quantity: 1, toppings: [olives]}]
+  - name: a question after the read-back
+    lines: ["One large veggie pizza. That's all.", "What comes on the veggie?", "Okay.", "Yes, add it.", "Bye."]
+    cart: [{id: veggie, size: large, quantity: 1}]
+  - name: a yes taken back
+    lines: ["One small margherita. That's all.", "Yes. Never mind, make it a medium.", "Yes.", "Bye."]
+    cart: [{id: margherita, size: medium, quantity: 1}]
