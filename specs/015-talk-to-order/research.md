@@ -189,3 +189,8 @@ left, a reply can wait 15 s for its per-minute quota ("One moment, please.").
   removal without a size was refused and it added the new one. Fixed (4683d6e): quantity 0 removes the item's only
   line without size or toppings, and asks which when there are several; re-run 2 of 2 right. The other miss is the
   card-details side offer above.
+- 3e1dff3: after "that's all", `set_item`'s answer carries the read-back itself (one LLM step fewer, no room for an
+  offer), and a pizza set again with other toppings in a later turn ("Actually, no olives.") is asked about before the
+  read-back (run 10 had sent both pizzas again, without trying to remove the first). On the test key: "a topping
+  taken back off" 3 of 3, "the same pizza with and without a topping" 2 of 2, "card details" 2 of 2 (no side offer
+  now); the eight browser orders 8 of 8, the model's reply typically 4.8 s (was 6.7 s on this key), first words 2.8 s.
