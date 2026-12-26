@@ -221,3 +221,18 @@ driving the capability offline, each fixed test-first.
 | 9 | The heard-in-full check does not tie toppings to their lines | Kept as it is: names-only by design since the first review; the read-back's own words are exact |
 | 11 | A model out of its daily quota rests only within one call | Kept: a 429 costs one fast refusal at a call's start; worth revisiting if the demo key runs out |
 | 13 | The acknowledgement code repeats `restaurant_order/acknowledge.py` | Kept for now: the two differ in one detail, and joining them touches the restaurant job |
+
+After the fixes (b3ef9ef):
+- The 21 scripted orders on the test key: 20 of 21 right. The miss was "card details", safe (nothing sent): the agent
+  stopped the card number, looked the pizza up instead of setting it, and asked a question the script's one "Yes."
+  went to. Then the test key's main model ran out of its daily quota.
+- The four new orders from the review's scenarios: "a size missing at that's all" and "a topping swapped and an item
+  dropped" right on the test key; "a question after the read-back" and "a yes taken back" right on the demo key
+  (Saturday: its quota is fresh again before Monday).
+- "Card details" on the demo key: 0 of 4 right, all safe. Each time the agent asked "Would you like the large veggie?"
+  after stopping the card number, so the script ran out of yeses before the cart question; a person would say yes
+  again. A hint in `find_item`'s answer after "that's all" changed nothing in 3 runs and was taken out again.
+- **Proposed, for Awais:** remove card numbers from the customer's words before the model sees them (and so from
+  Gemini and the server's transcript logs), replaced by "[card number removed]". The card number is what throws the
+  model off, and the policy already says the agent never takes one. It touches how each head passes the customer's
+  words on, so it is not done before the demo.
