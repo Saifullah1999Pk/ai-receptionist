@@ -612,7 +612,8 @@ def test_set_item_after_the_customer_is_done_says_to_read_back(line):
     o = ordering()
     o.heard(line)
     outcome = set_item(o, "veggie", 1, "large")
-    assert outcome.ok and "call read_back next" in outcome.message
+    # Changed test (reason): since 2026-12-27 the answer carries the read-back itself (one LLM step fewer).
+    assert outcome.ok and 'Say exactly: "That\'s 1 large Veggie: 1850 PKR' in outcome.message
 
 
 @pytest.mark.parametrize("line", ["One large veggie.", "Is that all you have?", "Two of those please."])
@@ -630,7 +631,8 @@ def test_a_change_after_the_customer_was_done_still_says_to_read_back():
     read_back_heard(o)
     o.heard("No. Make it a large.")
     set_item(o, "margherita", 0, "small")
-    assert "call read_back next" in set_item(o, "margherita", 1, "large").message
+    # Changed test (reason): since 2026-12-27 the answer carries the read-back itself (one LLM step fewer).
+    assert 'Say exactly: "That\'s 1 large Margherita: 1700 PKR' in set_item(o, "margherita", 1, "large").message
 
 
 # Scripted order "a topping taken back off" (2026-12-27): to change the toppings the agent set "margherita" to 0
@@ -656,3 +658,72 @@ def test_setting_an_item_to_zero_by_its_size_and_toppings_removes_that_line():
     set_item(o, "margherita", 1, "large")
     assert with_toppings(o, "margherita", 0, "large", "extra-cheese").ok
     assert [(line.toppings, line.quantity) for line in o.lines()] == [((), 1)]
+
+
+def test_the_read_back_in_set_items_answer_counts_once_heard():
+    """After "that's all", set_item gives the read-back: said and agreed to, the order is sent with no read_back call."""
+    cart = Cart()
+    o = ordering(cart)
+    o.heard("One large veggie and a cola. That's all.")
+    set_item(o, "veggie", 1, "large")
+    set_item(o, "cola-500ml", 1)
+    o.said(o.read_back_text)
+    o.heard("Yes.")
+    assert run(o, "submit_order").ok and len(cart.orders) == 1
+
+
+def test_a_partial_read_back_from_an_earlier_set_item_does_not_count():
+    """Two set_item calls in one step: the first answer's read-back is only part of the order."""
+    o = ordering()
+    o.heard("One large veggie and a cola. That's all.")
+    first = set_item(o, "veggie", 1, "large").message
+    set_item(o, "cola-500ml", 1)
+    partial = first.split('Say exactly: "')[1].split('"')[0]
+    o.said(partial)
+    o.heard("Yes.")
+    assert not run(o, "submit_order").ok
+
+
+# Scripted order "a topping taken back off" (2026-12-27, run 10): "Actually, no olives." and the agent set the pizza
+# again with the new toppings, which is another pizza: both were read back and sent. The same item and size with other
+# toppings, added in a later turn, is either a second one or a change: the customer is asked before the read-back.
+def test_the_same_pizza_with_other_toppings_from_a_later_turn_is_asked_about():
+    o = ordering()
+    o.heard("A large margherita with extra cheese and olives.")
+    with_toppings(o, "margherita", 1, "large", "extra-cheese", "olives")
+    o.heard("Actually, no olives. That's everything.")
+    outcome = with_toppings(o, "margherita", 1, "large", "extra-cheese")
+    assert "both" in outcome.message and "Say exactly" not in outcome.message
+    refused = run(o, "read_back")
+    assert not refused.ok and "both" in refused.message
+    assert run(o, "set_item", item="margherita", size="large", quantity=0, toppings=["extra-cheese", "olives"]).ok
+    assert run(o, "read_back").ok
+
+
+def test_the_customer_saying_both_lets_the_read_back_go_on():
+    o = ordering()
+    o.heard("A large margherita with olives.")
+    with_toppings(o, "margherita", 1, "large", "olives")
+    o.heard("And another large one with extra cheese.")
+    with_toppings(o, "margherita", 1, "large", "extra-cheese")
+    assert not run(o, "read_back").ok
+    o.heard("Yes, both please.")
+    assert run(o, "read_back").ok
+
+
+def test_two_versions_asked_for_in_one_turn_need_no_question():
+    o = ordering()
+    o.heard("Two large margheritas, one with extra cheese and one plain.")
+    with_toppings(o, "margherita", 1, "large", "extra-cheese")
+    set_item(o, "margherita", 1, "large")
+    assert run(o, "read_back").ok
+
+
+def test_changing_how_many_of_a_line_is_not_asked_about():
+    o = ordering()
+    o.heard("Two large margheritas, one with extra cheese and one plain.")
+    with_toppings(o, "margherita", 1, "large", "extra-cheese")
+    set_item(o, "margherita", 1, "large")
+    o.heard("Make the plain one two.")
+    set_item(o, "margherita", 2, "large")
+    assert run(o, "read_back").ok

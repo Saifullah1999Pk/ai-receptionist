@@ -170,6 +170,9 @@ class OrderingCapability:
         self._yes = False
         self._cart_asked = False  # the agent's last question since the read-back is about the cart
         self._customer_done = False  # the customer has said the order is complete
+        self._turn = 0  # the customer's lines so far
+        self._set_in: dict[tuple[str, str | None, tuple[str, ...]], int] = {}  # line: the turn it was last set in
+        self._unsure: str = ""  # lines that may be one item changed or two, until the customer says
         self._order_id: str | None = None
         self._id_version: int | None = None
 
@@ -295,15 +298,24 @@ class OrderingCapability:
         if isinstance(toppings, ToolOutcome):
             return toppings
         key = (item.id, size, tuple(t.id for t in toppings))
+        # a new line beside the same item and size set in an earlier turn: a change, or a second one?
+        earlier = [] if key in self._lines else [
+            k for k in self._lines if k[:2] == key[:2] and self._set_in.get(k, 0) < self._turn]
         self._lines[key] = quantity
+        self._set_in[key] = self._turn
+        if earlier:
+            self._unsure = _spoken_list([self._line_text(k) for k in [*earlier, key]])
         self._changed()
         what = f"{quantity} {size + ' ' if size else ''}{item.name}" if quantity else f"no {item.name}"
         if toppings:
             what += f" with {_spoken_list([t.name for t in toppings])}"
-        message = f"Set: {what}. The order now: {self._describe()}."
-        if self._customer_done:
-            message += " The customer said that is all: call read_back next, and offer nothing else."
-        return ToolOutcome(True, message)
+        return ToolOutcome(True, self._after_change(f"Set: {what}. The order now: {self._describe()}.{self._ask_both()}"))
+
+    def _ask_both(self) -> str:
+        if not self._unsure:
+            return ""
+        return (f" The order now has {self._unsure}. Ask the customer whether they want both, or changed one: then "
+                "set the one they no longer want to 0, with its size and toppings.")
 
     def _remove(self, item: Item, size: str | None, toppings: object) -> ToolOutcome:
         """Quantity 0: the item's line, picked by the size and toppings given; with one line of the item, neither is
@@ -321,11 +333,24 @@ class OrderingCapability:
                                       "with its size and toppings.")
         (key,) = lines
         self._lines.pop(key)
+        self._set_in.pop(key, None)
+        self._unsure = ""
         self._changed()
-        message = f"Removed: {self._line_text(key)}. The order now: {self._describe()}."
-        if self._customer_done:
-            message += " The customer said that is all: call read_back next, and offer nothing else."
-        return ToolOutcome(True, message)
+        removed = f"Removed: {self._line_text(key)}. The order now: {self._describe()}."
+        return ToolOutcome(True, self._after_change(removed))
+
+    def _after_change(self, message: str) -> str:
+        """Once the customer has said that is all, a change's answer carries the read-back itself: one LLM step fewer,
+        and no room for an offer first (scripted orders, 2026-12-27). Only words matching the whole order, as it is
+        when they are said, count as heard, so a read-back from an earlier call of the same step does not."""
+        if not self._customer_done:
+            return message
+        if self._unsure:
+            return message
+        read_back = self._read_back()
+        if not read_back.ok:
+            return message + " The customer said that is all: call read_back next, and offer nothing else."
+        return f"{message} The customer said that is all, so offer nothing else and read the order back. {read_back.message}"
 
     def _line_text(self, key: tuple[str, str | None, tuple[str, ...]]) -> str:
         item_id, size, toppings = key
@@ -367,6 +392,9 @@ class OrderingCapability:
             return refused
         if not self._lines:
             return ToolOutcome(False, "The order is empty: nothing to read back. Ask what the customer would like.")
+        if self._unsure:
+            return ToolOutcome(False, f"Not yet: the order has {self._unsure}. Ask the customer whether they want both, "
+                                      "or changed one, and set the one they no longer want to 0 before reading back.")
         currency = self.catalogue.currency
         text = f"That's {self._describe()}: {_money(self.total(), currency)}"
         delivery = self.catalogue.fees.delivery
@@ -463,6 +491,8 @@ class OrderingCapability:
         """The customer's line after a read-back heard in full: a clear yes, or a line that takes a yes back (one that
         changes nothing, after a yes, leaves it)."""
         self._customer_done = self._customer_done or says_done(text)  # a later change is a correction
+        self._turn += 1
+        self._unsure = ""  # the customer has had their say: what the agent does next decides
         if self.state != "read_back":
             return
         if self._cart_asked and self.heard_as_yes(text):
