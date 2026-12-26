@@ -372,6 +372,13 @@ def test_a_pizza_with_toppings_may_be_priced_once_it_is_in_the_order():
     assert j.spoken_text("The two come to 3800 rupees.") == "The two come to 3800 rupees."
 
 
+def test_a_pizza_and_a_topping_may_be_priced_apart_before_it_is_ordered():
+    """The review of 2026-12-26 asked to allow their sums; prices are multiples of 50, so the sums would let almost any
+    invented price through ("1400" for a medium Chicken Tikka). Apart, both are the package's."""
+    sentence = "A medium Margherita is 1200 rupees, and extra cheese is 200 more."
+    assert job().spoken_text(sentence) == sentence
+
+
 def test_the_report_has_the_toppings_and_their_price():
     j = job()
     run(j, "set_item", item="margherita", size="large", quantity=2, toppings=["extra-cheese", "olives"])
@@ -385,7 +392,7 @@ def test_the_recogniser_is_told_the_topping_names():
     assert {"Extra Cheese", "Jalapenos", "jalapeno"} <= set(job().key_terms())
 
 
-# --- a short "Okay." while a turn's tools run (2026-12-27: replies took 3.8 s typically, most of it tool steps in
+# --- a short "Okay." while a turn's tools run (2026-12-26: replies took 3.8 s typically, most of it tool steps in
 # silence; the restaurant job has said one since 2026-12-06)
 
 

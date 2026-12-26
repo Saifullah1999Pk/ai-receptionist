@@ -93,6 +93,9 @@ def test_a_second_shop_that_sells_cakes_needs_only_its_package():
     assert run("set_item", item="carrot-cake", size="whole", quantity=1).ok
     assert run("set_item", item="flat white", quantity=2).ok
     assert not run("set_item", item="espresso", quantity=13).ok  # its own limit, 12
+    # Changed test (reason): since the review of 2026-12-26 a refused set_item holds the read-back until the customer
+    # has answered (two items and "that's all", the first refused, read back the second alone).
+    job.heard("No espresso, then.")
     run("read_back")
     assert job.ordering.read_back_text == "That's 1 whole Carrot Cake and 2 Flat White: 34.8 GBP, plus 3 GBP delivery."
     job.said(job.ordering.read_back_text, spoken=False)

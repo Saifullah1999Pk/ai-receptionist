@@ -245,7 +245,7 @@ class TalkToOrderJob(Job):
         if self._finished() and is_agents_goodbye(text):
             self._closing_said = True
 
-    # --- a short "Okay." while the tools run (replies were mostly tool steps in silence, 2026-12-27)
+    # --- a short "Okay." while the tools run (replies were mostly tool steps in silence, 2026-12-26)
 
     def acknowledgement(self, tools: list[str], call_over: bool) -> str | None:
         """ "Okay.", once a customer turn, when it starts by changing the order; not for a question or the goodbye."""

@@ -86,7 +86,7 @@ def _names(text: str | None) -> tuple[str, ...] | None:
     """Names joined by commas; "none" for none, nothing for the default."""
     if not text:
         return None
-    if text.strip() == "none":
+    if text.strip().lower() == "none":
         return ()
     return tuple(name.strip() for name in text.split(",") if name.strip())
 

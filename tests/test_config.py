@@ -1,5 +1,7 @@
 from datetime import datetime
 
+import pytest
+
 from order_agent.config import Settings, load_settings, pick_model
 
 
@@ -218,4 +220,11 @@ def test_more_models_by_default_a_list_and_none_turns_them_off(monkeypatch):
     monkeypatch.setenv("ORDER_AGENT_MORE_MODELS", "gemini-a, gemini-b")
     assert load_settings().more_models == ("gemini-a", "gemini-b")
     monkeypatch.setenv("ORDER_AGENT_MORE_MODELS", "none")
+    assert load_settings().more_models == ()
+
+
+@pytest.mark.parametrize("text", ["None", " NONE "])
+def test_none_turns_the_more_models_off_in_any_case(monkeypatch, text):
+    _clean(monkeypatch)
+    monkeypatch.setenv("ORDER_AGENT_MORE_MODELS", text)
     assert load_settings().more_models == ()

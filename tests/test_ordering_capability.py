@@ -587,7 +587,7 @@ def test_a_read_back_with_the_cart_question_in_the_same_words():
 # Scripted order "too many toppings" (2026-12-26): refused four toppings, the agent picked three itself, made a second
 # line, and "removed" lines that were not there (each said "Set: no Chicken Tikka"): nine set_item calls in a row.
 def test_removing_a_line_that_is_not_in_the_order_is_refused_with_the_real_lines():
-    # Changed test (reason): since 2026-12-27 a removal without toppings removes the item's only line (the agent's
+    # Changed test (reason): since 2026-12-26 a removal without toppings removes the item's only line (the agent's
     # removal without a size had been refused, and both pizzas were sent); one with other toppings still is refused.
     o = ordering()
     with_toppings(o, "chicken-tikka", 1, "large", "extra-cheese", "olives")
@@ -604,7 +604,7 @@ def test_too_many_toppings_says_to_ask_and_set_nothing():
     assert "never choose" in refused.message
 
 
-# Scripted orders (2026-12-26/27): after "That's all." the agent still offered a side, or asked "Just one cola, that's
+# Scripted orders (2026-12-26): after "That's all." the agent still offered a side, or asked "Just one cola, that's
 # all?", and the customer's yes answered that. The tool's answer says what to do next.
 @pytest.mark.parametrize("line", ["One large veggie. That's all.", "that's it", "That's everything, thanks.",
                                   "Nothing else.", "That is all.", "That'll be all."])
@@ -612,7 +612,7 @@ def test_set_item_after_the_customer_is_done_says_to_read_back(line):
     o = ordering()
     o.heard(line)
     outcome = set_item(o, "veggie", 1, "large")
-    # Changed test (reason): since 2026-12-27 the answer carries the read-back itself (one LLM step fewer).
+    # Changed test (reason): since 2026-12-26 the answer carries the read-back itself (one LLM step fewer).
     assert outcome.ok and 'Say exactly: "That\'s 1 large Veggie: 1850 PKR' in outcome.message
 
 
@@ -624,18 +624,18 @@ def test_set_item_while_the_customer_is_still_ordering_says_nothing_of_it(line):
 
 
 def test_a_change_after_the_customer_was_done_still_says_to_read_back():
-    """Local browser order (2026-12-27): "That's all." ... "No. Make it a large." and the agent offered fries."""
+    """Local browser order (2026-12-26): "That's all." ... "No. Make it a large." and the agent offered fries."""
     o = ordering()
     o.heard("1 small Margherita. That's all.")
     set_item(o, "margherita", 1, "small")
     read_back_heard(o)
     o.heard("No. Make it a large.")
     set_item(o, "margherita", 0, "small")
-    # Changed test (reason): since 2026-12-27 the answer carries the read-back itself (one LLM step fewer).
+    # Changed test (reason): since 2026-12-26 the answer carries the read-back itself (one LLM step fewer).
     assert 'Say exactly: "That\'s 1 large Margherita: 1700 PKR' in set_item(o, "margherita", 1, "large").message
 
 
-# Scripted order "a topping taken back off" (2026-12-27): to change the toppings the agent set "margherita" to 0
+# Scripted order "a topping taken back off" (2026-12-26): to change the toppings the agent set "margherita" to 0
 # without a size, which was refused as a missing size, then set the new one: both pizzas reached the cart.
 def test_setting_an_item_to_zero_removes_its_only_line_without_size_or_toppings():
     o = ordering()
@@ -684,7 +684,7 @@ def test_a_partial_read_back_from_an_earlier_set_item_does_not_count():
     assert not run(o, "submit_order").ok
 
 
-# Scripted order "a topping taken back off" (2026-12-27, run 10): "Actually, no olives." and the agent set the pizza
+# Scripted order "a topping taken back off" (2026-12-26, run 10): "Actually, no olives." and the agent set the pizza
 # again with the new toppings, which is another pizza: both were read back and sent. The same item and size with other
 # toppings, added in a later turn, is either a second one or a change: the customer is asked before the read-back.
 def test_the_same_pizza_with_other_toppings_from_a_later_turn_is_asked_about():
@@ -727,3 +727,137 @@ def test_changing_how_many_of_a_line_is_not_asked_about():
     o.heard("Make the plain one two.")
     set_item(o, "margherita", 2, "large")
     assert run(o, "read_back").ok
+
+
+# The review of 2026-12-26 (5663bfa..ac162f6), each from a scenario run offline against this capability.
+
+# A question that asks about the cart and something else is not the cart question: "Yes." may answer the other part.
+@pytest.mark.parametrize("question", ["Would you like a drink with that, or should I add it to your cart?",
+                                      "Anything else before I add it to your cart?",
+                                      "Should I add it to your cart, or would you like anything else?"])
+def test_a_question_about_the_cart_and_something_else_is_not_the_cart_question(question):
+    o = ordering()
+    set_item(o, "margherita", 1, "large")
+    run(o, "read_back")
+    o.said(o.read_back_text + " " + question)
+    o.heard("Yes.")
+    assert not run(o, "submit_order").ok
+
+
+def test_the_cart_question_after_another_question_in_the_same_words_counts():
+    o = ordering()
+    set_item(o, "margherita", 1, "large")
+    read_back_heard(o)
+    o.said("Delivery is extra. Is that okay? Should I add it to your cart?")
+    o.heard("Yes.")
+    assert run(o, "submit_order").ok
+
+
+def test_a_customers_question_after_the_cart_question_needs_it_asked_again():
+    """The customer asks something, the agent answers with no question, and "Okay." only means noted."""
+    o = ordering()
+    set_item(o, "margherita", 1, "large")
+    read_back_heard(o)
+    o.heard("What comes on the veggie?")
+    o.said("The Veggie has mushroom, olive, onion and sweetcorn.")
+    o.heard("Okay.")
+    assert not run(o, "submit_order").ok
+    o.said("Should I add it to your cart?")
+    o.heard("Yes.")
+    assert run(o, "submit_order").ok
+
+
+def test_removing_another_item_keeps_the_duplicate_question():
+    """'Olives instead of mushrooms, and drop the cola. That's all.': the cola's removal must not wave the two
+    margheritas through."""
+    o = ordering()
+    o.heard("A large margherita with mushrooms and a cola.")
+    with_toppings(o, "margherita", 1, "large", "mushrooms")
+    set_item(o, "cola-500ml", 1)
+    o.heard("Make it olives instead of mushrooms, and drop the cola. That's all.")
+    with_toppings(o, "margherita", 1, "large", "olives")
+    removed = set_item(o, "cola-500ml", 0)
+    assert removed.ok and "Say exactly" not in removed.message and "both" in removed.message
+    assert not run(o, "read_back").ok
+
+
+def test_removing_one_of_the_unsure_lines_settles_it():
+    o = ordering()
+    o.heard("A large margherita with mushrooms.")
+    with_toppings(o, "margherita", 1, "large", "mushrooms")
+    o.heard("Make it olives instead of mushrooms.")
+    with_toppings(o, "margherita", 1, "large", "olives")
+    assert with_toppings(o, "margherita", 0, "large", "mushrooms").ok
+    assert run(o, "read_back").ok
+
+
+def test_a_refused_item_stops_the_read_back_until_the_customer_answers():
+    """'A margherita and a cola, that's all.': the margherita has no size, so a cola-only read-back must not be
+    carried, said and agreed to."""
+    o = ordering()
+    o.heard("A margherita and a cola, that's all.")
+    refused = set_item(o, "margherita", 1)
+    assert not refused.ok and "before reading back" in refused.message
+    added = set_item(o, "cola-500ml", 1)
+    assert added.ok and "Say exactly" not in added.message
+    assert not run(o, "read_back").ok
+    o.heard("Large.")
+    assert set_item(o, "margherita", 1, "large").ok
+    assert run(o, "read_back").ok
+
+
+def test_a_refusal_after_a_carried_read_back_cancels_it():
+    o = ordering()
+    o.heard("A cola and a margherita, that's all.")
+    carried = set_item(o, "cola-500ml", 1)
+    assert "Say exactly" in carried.message
+    set_item(o, "margherita", 1)  # refused: no size
+    o.said(o.read_back_text)
+    o.heard("Yes.")
+    assert not run(o, "submit_order").ok
+
+
+@pytest.mark.parametrize("text", ["Yes, never mind.", "Yeah nah.", "Yes. Stop.", "Yes, forget it.",
+                                  "Yes, that's wrong.", "Yes, scratch that.", "Yes, undo that."])
+def test_a_yes_taken_back_in_the_same_line_is_not_a_yes(text):
+    assert not is_clear_yes(text)
+
+
+@pytest.mark.parametrize("after", ["Nah.", "Never mind.", "Stop.", "Forget it.", "Wrong.", "Scratch that."])
+def test_more_lines_that_take_a_yes_back(after):
+    o = ordering()
+    set_item(o, "margherita", 1, "large")
+    read_back_heard(o)
+    o.heard("Yes.")
+    o.heard(after)
+    assert not run(o, "submit_order").ok
+
+
+def test_removing_with_a_topping_that_is_not_one_is_refused():
+    o = ordering()
+    with_toppings(o, "margherita", 1, "large", "olives")
+    with_toppings(o, "margherita", 1, "large", "olives", "mushrooms")
+    refused = run(o, "set_item", item="margherita", size="large", quantity=0, toppings=["olives", "pepperoni"])
+    assert not refused.ok and "pepperoni" in refused.message and len(o.lines()) == 2
+
+
+def test_removing_the_last_item_after_that_is_all_does_not_say_to_read_back():
+    o = ordering()
+    o.heard("A cola. That's all.")
+    set_item(o, "cola-500ml", 1)
+    o.heard("No, take it off.")
+    removed = set_item(o, "cola-500ml", 0)
+    assert removed.ok and "read_back" not in removed.message and "read the order back" not in removed.message
+
+
+def test_a_topping_that_is_not_one_is_refused_with_the_real_ones():
+    o = ordering()
+    refused = with_toppings(o, "margherita", 1, "large", "pineapple")
+    assert not refused.ok and "Extra Cheese" in refused.message and "Mushrooms" in refused.message
+
+
+def test_a_set_item_without_an_item_is_refused_and_holds_the_read_back():
+    o = ordering()
+    set_item(o, "margherita", 1, "large")
+    assert not run(o, "set_item", item="", quantity=1).ok
+    assert not run(o, "read_back").ok

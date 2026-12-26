@@ -168,7 +168,7 @@ Checked:
 Still seen: the agent sometimes offers a side after "that's it" (guidance it follows loosely). With only one model
 left, a reply can wait 15 s for its per-minute quota ("One moment, please.").
 
-## More checks and reply time (2026-12-27)
+## More checks and reply time (2026-12-26)
 
 - Scripted text orders, now 21 (five more edge cases): 18 of 21 right. The three misses were all the agent asking
   something extra before the read-back (a side offer after "that's all", "Just one cola, that's all?"), which the
@@ -183,7 +183,7 @@ left, a reply can wait 15 s for its per-minute quota ("One moment, please.").
 - Run again: the wait until the first words was typically 2.7 s (13 of 25 at 3 s or less); 6 of 8 right, the two
   others ran into the daily quota ("One moment, please."): both main models were out again after about 600 requests
   in the day. The quota, not the code, limits how much can be tested in one day on one key.
-- On the test key (a second free project, Saif, 2026-12-27; its gemini-3.5-flash-lite is slower, so its timings are
+- On the test key (a second free project, Saif, 2026-12-26; its gemini-3.5-flash-lite is slower, so its timings are
   worse than the demo key's): the eight browser orders 8 of 8 right, first words typically 2.7 s; 21 scripted orders
   19 of 21 right. One miss was a real wrong order: "no olives" left both pizzas in the cart, because the agent's
   removal without a size was refused and it added the new one. Fixed (4683d6e): quantity 0 removes the item's only
@@ -194,3 +194,30 @@ left, a reply can wait 15 s for its per-minute quota ("One moment, please.").
   read-back (run 10 had sent both pizzas again, without trying to remove the first). On the test key: "a topping
   taken back off" 3 of 3, "the same pizza with and without a topping" 2 of 2, "card details" 2 of 2 (no side offer
   now); the eight browser orders 8 of 8, the model's reply typically 4.8 s (was 6.7 s on this key), first words 2.8 s.
+- ac162f6 (on the server since 2026-12-26), the 21 scripted orders on the test key: **21 of 21 right**, the first
+  full run with no miss.
+
+## The second review (2026-12-26, 5663bfa..ac162f6)
+
+An independent review of everything after the first review: no critical issue; four important ones, each found by
+driving the capability offline, each fixed test-first.
+
+| # | Found | Ruling |
+|---|---|---|
+| 1 | A question about the cart and something else ("Anything else before I add it to your cart?") counted as the cart question, and it stayed in force after the customer asked something else, so a later "Okay." (noted) sent the order | Fixed: only the agent's last question, about the cart alone, counts; a question or a change from the customer ends it |
+| 2 | Removing another item ("and drop the cola") cleared the "both, or changed one?" question, and both pizzas were read back | Fixed: only removing one of the lines in question settles it |
+| 3 | After "that's all", an item refused for its size let the next item's answer carry a read-back of the rest alone | Fixed: a refusal holds the read-back until the customer has answered (lifted by a later success for the same item), and cancels one carried earlier in the step |
+| 4 | "Yes, never mind." was a yes, and "Never mind." after a yes did not take it back | Fixed: nah, never, stop, forget, wrong, scratch, undo |
+| 5 | "mushrooms and olives" in one topping became Mushrooms alone | Fixed: words naming two toppings name none; part of one name ("cheese") finds it |
+| 6 | A removal with an unknown topping ignored it and removed another line | Fixed: refused |
+| 7 | Removing the last item after "that's all" said to read back an empty order | Fixed |
+| 8 | An unknown topping's refusal did not name the real ones | Fixed: it lists them |
+| 10 | The wait line could be said again in a turn's next tool step | Fixed: not again within the refusal window |
+| 12 | Topping names were not in FR-012's banned words | Fixed; "toppings" itself stays (FR-019 names the field) |
+| 14 | Comments dated 2026-12-27 | Fixed: 2026-12-26 |
+| 15 | tasks.md and the spec's tool table had not kept up | Fixed: T017-T021, the tool table, the cart question |
+| 17 | `ORDER_AGENT_MORE_MODELS=None` was taken as a model name | Fixed: any case |
+| 16 | The guard drops a pizza-with-topping price asked about before it is ordered | Declined: prices are multiples of 50, and the sums would let almost any invented price through ("1400" for a medium Chicken Tikka, an existing test). The size's and the topping's prices said apart are allowed |
+| 9 | The heard-in-full check does not tie toppings to their lines | Kept as it is: names-only by design since the first review; the read-back's own words are exact |
+| 11 | A model out of its daily quota rests only within one call | Kept: a 429 costs one fast refusal at a call's start; worth revisiting if the demo key runs out |
+| 13 | The acknowledgement code repeats `restaurant_order/acknowledge.py` | Kept for now: the two differ in one detail, and joining them touches the restaurant job |

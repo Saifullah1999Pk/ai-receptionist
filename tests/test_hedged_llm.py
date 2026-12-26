@@ -144,6 +144,24 @@ async def test_the_wait_line_is_said_once():
     assert text.count("One moment") == 1
 
 
+async def test_the_wait_line_is_not_said_again_in_the_next_step_of_the_same_turn():
+    """The review of 2026-12-26: a turn with several tool steps is several requests; the caller heard the line again."""
+    first, second = _Flaky(2, status=429), _Flaky(99, status=429)
+    hedged = HedgedLLM([first, second], hedge_secs=0.1, limit_secs=0.2, retry_secs=0.05, refused_secs=2.0,
+                       rest_secs=0, wait_line="One moment, please. ")
+    texts = []
+    for _ in range(2):
+        first.asked = 0
+        ctx = llm.ChatContext()
+        ctx.add_message(role="user", content="Yes.")
+        text = ""
+        async with hedged.chat(chat_ctx=ctx, conn_options=APIConnectOptions(max_retry=0, timeout=0.2)) as stream:
+            async for chunk in stream:
+                text += (chunk.delta.content or "") if chunk.delta else ""
+        texts.append(text)
+    assert texts == ["One moment, please. Go ahead.", "Go ahead."]
+
+
 class _BreaksOff(ScriptedLLM):
     """Sends ``chunks``, then fails as Google's 503 "high demand" does in the middle of a reply (the plugin marks it
     not retryable once anything has been sent). Asked again, it answers."""

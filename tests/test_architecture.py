@@ -366,6 +366,8 @@ def test_capabilities_name_no_shop_and_no_industry():
         words |= {vertical.id, vertical.kind, vertical.catalogue.name.lower(), vertical.catalogue.currency.lower()}
         for item in vertical.catalogue.items():
             words |= {item.id, item.name.lower(), *(w.lower() for w in item.also)}
+        for topping in vertical.catalogue.toppings:  # FR-019's toppings are the package's too (the review of 2026-12-26)
+            words |= {topping.id, topping.name.lower(), *(w.lower() for w in topping.also)}
     for path in sorted((ROOT / "jobs" / "capabilities").rglob("*.py")):
         text = path.read_text(encoding="utf-8").lower()
         found = sorted(w for w in words if re.search(rf"(?<![\w-]){re.escape(w)}(?![\w-])", text))

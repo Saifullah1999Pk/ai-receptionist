@@ -31,6 +31,16 @@ Gemini or LiveKit and needs Saif's OK.
   them; `set_item` takes them and checks them; prices, read-back, the price guard and the report include them; the cart
   payload carries them; the demo page shows and prices them
 
+## Found by testing and review (2026-12-25 to 2026-12-26)
+
+- [x] T017 Quota: retries back off, the wait line, a 429 model asked last, more models (`ORDER_AGENT_MORE_MODELS`),
+  preemptive generation off
+- [x] T018 The yes rules: more yeses, lines that take a yes back, a yes counts only as the answer to the cart question
+- [x] T019 After "that's all", set_item's answer carries the read-back; the "Okay." acknowledgement; first-words timing
+- [x] T020 Forgiving removal; the same item and size with other toppings in a later turn is asked about
+- [x] T021 The second review (5663bfa..ac162f6): the exact cart question, the duplicate question kept by other removals,
+  a refusal holds the read-back, more take-back words, topping names (findings and rulings in research.md)
+
 ## Finish
 
 - [ ] T013 README and spec status; review; PR

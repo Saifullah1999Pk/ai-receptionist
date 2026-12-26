@@ -178,6 +178,18 @@ def test_a_topping_is_found_by_its_name_or_other_words():
     assert menu.topping("pineapple") is None
 
 
+# The review of 2026-12-26: "mushrooms and olives" became Mushrooms alone, and "cheese" was not found.
+@pytest.mark.parametrize("words", ["mushrooms and olives", "black olives with mushrooms", "extra"])
+def test_words_naming_more_than_one_topping_name_none(words):
+    assert load_vertical(PIZZA).catalogue.topping(words) is None
+
+
+def test_part_of_one_toppings_name_finds_it():
+    menu = load_vertical(PIZZA).catalogue
+    assert menu.topping("cheese").id == "extra-cheese"
+    assert menu.topping("chicken").id == "extra-chicken"
+
+
 @pytest.mark.parametrize(
     "change, words",
     [

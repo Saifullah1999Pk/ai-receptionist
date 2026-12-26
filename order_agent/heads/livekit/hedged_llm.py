@@ -8,7 +8,8 @@ request. A model that refused for now ("high demand", a rate limit) is asked aga
 long each time: on 2026-12-14 both models refused within 2 s and were fine moments later, and on 2026-12-25 (call
 9c36b5a4) both were out of their per-minute quota, asking every second for 20 s kept them out (a refusal counts too),
 and the call was ended. Refused models are waited for up to ``refused_secs`` (a minute's quota comes back within the
-minute); while every model is refusing, the caller hears ``wait_line`` once. A model that refused with a rate limit
+minute); while every model is refusing, the caller hears ``wait_line`` once (not again within ``refused_secs``, so
+a turn's next tool step does not repeat it). A model that refused with a rate limit
 (429) is asked last for ``rest_secs`` after (on 2026-12-26 two models were out of their daily quota, and asking them
 first cost two refusals before every reply). The request fails only when every model has failed, or said nothing for
 ``limit_secs``. A reply counts once it has a whole sentence or a tool call: one that breaks off
@@ -53,6 +54,7 @@ class HedgedLLM(llm.LLM):
         self.requests = 0  # every request to every model; one HedgedLLM serves one call, so the log can say what it used
         self.rest_secs = rest_secs
         self.resting_until: dict[int, float] = {}  # model: asked last until then (it said 429)
+        self.wait_said_at: float | None = None  # the wait line, once in ``refused_secs``: not again in the turn's next step
 
     def order(self, now: float) -> list[int]:
         """The models in the order to ask them: those resting after a rate limit last, each group as configured."""
@@ -174,8 +176,11 @@ class _HedgedStream(llm.LLMStream):
                         next_hedge = clock() + hedge_secs
                     elif not running and not again:
                         raise APIConnectionError("every model failed: " + "; ".join(errors.values()))
-                    elif not running and self._hedged.wait_line and not waiting_said:
+                    elif (not running and self._hedged.wait_line and not waiting_said
+                          and (self._hedged.wait_said_at is None
+                               or clock() - self._hedged.wait_said_at >= self._hedged.refused_secs)):
                         waiting_said = True  # every model refused for now: the caller is not left in silence
+                        self._hedged.wait_said_at = clock()
                         self._event_ch.send_nowait(llm.ChatChunk(
                             id="wait", delta=llm.ChoiceDelta(role="assistant", content=self._hedged.wait_line)))
                     continue

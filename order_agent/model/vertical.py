@@ -206,16 +206,20 @@ class Catalogue(_Strict):
         return self
 
     def topping(self, query: str) -> Topping | None:
-        """The topping a customer's words name: its id, or all the words of its name or other words, the most
-        specific first."""
+        """The topping a customer's words name: its id, or all the words of its name or other words; else the one
+        topping whose name holds every word ("cheese"). None when the words name two ("mushrooms and olives") or none:
+        one topping is never picked from several."""
         query = query.strip()
         found = next((t for t in self.toppings if t.id == query), None)
         if found is not None:
             return found
         words = normalise(query)
-        scored = [(t, max((len(k) for k in _keys(t) if k and k <= words), default=0)) for t in self.toppings]
-        best = max((score for _, score in scored), default=0)
-        return next((t for t, score in scored if score == best), None) if best else None
+        if not words:
+            return None
+        named = [t for t in self.toppings if any(k and k <= words for k in _keys(t))]
+        if not named:
+            named = [t for t in self.toppings if any(words <= k for k in _keys(t))]
+        return named[0] if len(named) == 1 else None
 
     def items(self) -> list[Item]:
         return [item for section in self.sections for item in section.items]

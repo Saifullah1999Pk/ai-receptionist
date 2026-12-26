@@ -9,7 +9,7 @@ has no e2e latency and logs nothing.
 
 ``First words after:`` is what the caller waits until they hear anything: from when they stopped speaking to when
 the agent starts speaking, a short "Okay." said while the tools run included (e2e_latency counts only the model's
-reply; 2026-12-27). Once per caller turn.
+reply; 2026-12-26). Once per caller turn.
 
 The LLM stage comes from the agent when it is given (JobAgent.llm_stage_secs: the first raw text token, from the
 later of the node's start and the commit of the caller's line); LiveKit's llm_node_ttft would count the time a

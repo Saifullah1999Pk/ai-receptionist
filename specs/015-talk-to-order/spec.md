@@ -67,8 +67,8 @@ class OrderConnector(Protocol):
 | Tool | From | Does | Refused when |
 |---|---|---|---|
 | `find_item` | `catalog` | Gives an item's description, sizes and prices, or lists a section | Never; it says plainly when nothing matches |
-| `set_item` | `ordering` | Sets an item and size to a quantity. Setting 3 after 2 gives 3; 0 removes it | The item or size is not in the catalogue, a size is missing, or the quantity is over the limit |
-| `read_back` | `ordering` | Gives the exact order and total to say | The order is empty |
+| `set_item` | `ordering` | Sets an item, size and toppings to a quantity. Setting 3 after 2 gives 3; 0 removes it (with one line of that item, no size or toppings are needed). After the customer said that is all, its answer carries the read-back | The item, size or a topping is not in the catalogue, a size is missing, the quantity or toppings are over the limit, or a removal could mean two lines |
+| `read_back` | `ordering` | Gives the exact order and total to say, and the question to ask: "Should I add it to your cart?" | The order is empty; something the customer asked for was refused since they last spoke; or the same item and size was set again with other toppings in a later turn, and the customer has not said whether they want both or changed one |
 | `submit_order` | `ordering` | Sends the order through the connector | The read-back was not heard in full, there was no clear yes after it, the order changed since, or it was already sent |
 | `end_call` | Job | Ends the call | The customer has not finished and no limit was reached |
 
@@ -79,7 +79,7 @@ Changing a size means setting the old size to 0 and the new size to the quantity
 | State | Moves on when |
 |---|---|
 | **Open** | The read-back is heard in full: *Read back* |
-| **Read back** | The customer says a clear yes and the order is sent: *Sending*. Any change: *Open* |
+| **Read back** | The customer says a clear yes to the cart question and the order is sent: *Sending*. Any change: *Open* |
 | **Sending** | The website answers `added`: *Added*. It answers `failed`: *Open*. No answer in 10 seconds: *Unknown* |
 | **Added** | Finished. Later changes are made in the website's cart |
 | **Unknown** | Finished. The agent says it could not confirm, and asks the customer to look at the cart before ordering again |
@@ -87,6 +87,7 @@ Changing a size means setting the old size to 0 and the new size to the quantity
 - `ConfirmedOrder` holds the order id and the items. `SubmitResult` is `added`, `failed` with a reason, or `unknown`.
 - The order id is created when sending starts. Trying the same unchanged order again after `failed` uses the same id; a changed order gets a new one.
 - One call makes at most one successful order.
+- The cart question is the agent's last question, about the cart alone ("Anything else before I add it to your cart?" is not). A yes counts only as its answer. A question or a change from the customer ends it, and the cart is asked again before a yes counts. A line that takes a yes back ("wait", "never mind") cancels it.
 - If the customer hangs up while the order is being sent, it is not taken back. The report records the website's answer, or `unknown`.
 
 ### Which capabilities, and when

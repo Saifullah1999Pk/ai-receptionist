@@ -86,6 +86,7 @@ _NOT_A_YES = frozenset({
     "cancel", "without", "except", "more", "another", "also", "extra", "minus", "less", "make", "maybe", "hmm", "think",
     "and", "plus", "with", "too", "well", "let", "check", "second", "minute", "moment", "repeat", "again", "sorry",
     "pardon", "what", "how", "why", "which", "when", "where", "who", "total",
+    "nah", "never", "stop", "forget", "wrong", "scratch", "undo",
     "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "dozen", "half"})
 _PHRASES = ((re.compile(r"\badd (?:it|them|that|this|the order|my order|everything)\b"), "addit"),
             (re.compile(r"\bgo ahead(?: and)?\b"), "goahead"), (re.compile(r"\bof course\b"), "ofcourse"),
@@ -137,6 +138,19 @@ def takes_back(text: str) -> bool:
     return words is None or _changes_or_doubts(words)
 
 
+_OTHER_ASKS = frozenset({"or", "else", "anything", "before", "also"})
+
+
+def asks_the_cart(text: str) -> bool:
+    """The agent's last question asks only whether to add the order to the cart ("Should I add it to your cart?");
+    "Anything else before I add it to your cart?" also asks something else, and a yes may answer that."""
+    questions = re.findall(r"[^.?!]*\?", text)
+    if not questions:
+        return False
+    words = set(re.findall(r"[a-z']+", questions[-1].lower()))
+    return "cart" in words and not words & _OTHER_ASKS
+
+
 # --- the capability
 
 
@@ -172,7 +186,8 @@ class OrderingCapability:
         self._customer_done = False  # the customer has said the order is complete
         self._turn = 0  # the customer's lines so far
         self._set_in: dict[tuple[str, str | None, tuple[str, ...]], int] = {}  # line: the turn it was last set in
-        self._unsure: str = ""  # lines that may be one item changed or two, until the customer says
+        self._unsure_keys: list[tuple[str, str | None, tuple[str, ...]]] = []  # one item changed, or two? Until they say
+        self._refused: set[str] = set()  # items set_item refused since the customer last spoke: asked about first
         self._order_id: str | None = None
         self._id_version: int | None = None
 
@@ -187,7 +202,7 @@ class OrderingCapability:
     async def dispatch(self, tool: str, arguments: Mapping | None) -> ToolOutcome:
         arguments = arguments or {}
         if tool == SET_ITEM:
-            return self._set_item(arguments)
+            return self._set_item_checked(arguments)
         if tool == READ_BACK:
             return self._read_back()
         if tool == SUBMIT_ORDER:
@@ -260,6 +275,32 @@ class OrderingCapability:
             return ToolOutcome(False, f"{name!r} could be several items: {names}. Ask the customer which one.")
         return matches[0]
 
+    def _set_item_checked(self, arguments: Mapping) -> ToolOutcome:
+        """set_item; a refusal holds the read-back until the customer has answered: two items and "that's all", the
+        first with no size, must not read back the second alone (the review of 2026-12-26). A later success for the same
+        item in the same step lifts it."""
+        outcome = self._set_item(arguments)
+        name = arguments.get("item")
+        item = self._item(name) if isinstance(name, str) and name.strip() else None
+        which = item.id if isinstance(item, Item) else " ".join(sorted(normalise(str(name or ""))))
+        if outcome.ok:
+            self._refused.discard(which)
+            return outcome
+        if self._finished() is not None:
+            return outcome
+        self._refused.add(which)
+        if self._read_back_version is not None:  # a read-back carried earlier in this step no longer counts
+            self._read_back_version, self._said_since = None, ""
+            self._heard_in_full = self._yes = False
+            self.state = "open"
+        return ToolOutcome(False, outcome.message + " Settle this with the customer before reading back.")
+
+    @property
+    def _unsure(self) -> str:
+        """The lines that may be one item changed or two, as words; "" when there is nothing to ask."""
+        keys = [key for key in self._unsure_keys if key in self._lines]
+        return _spoken_list([self._line_text(key) for key in keys]) if len(keys) > 1 else ""
+
     def _set_item(self, arguments: Mapping) -> ToolOutcome:
         if (refused := self._finished()) is not None:
             return refused
@@ -304,7 +345,7 @@ class OrderingCapability:
         self._lines[key] = quantity
         self._set_in[key] = self._turn
         if earlier:
-            self._unsure = _spoken_list([self._line_text(k) for k in [*earlier, key]])
+            self._unsure_keys = [*earlier, key]
         self._changed()
         what = f"{quantity} {size + ' ' if size else ''}{item.name}" if quantity else f"no {item.name}"
         if toppings:
@@ -322,7 +363,12 @@ class OrderingCapability:
         needed (call "a topping taken back off": a removal without a size was refused, and both pizzas were sent)."""
         lines = [key for key in self._lines if key[0] == item.id and (size is None or key[1] == size)]
         if isinstance(toppings, list):
-            wanted = sorted(t.id for t in (self.catalogue.topping(str(name)) for name in toppings) if t is not None)
+            found = [self.catalogue.topping(str(name)) for name in toppings]
+            if None in found:
+                unknown = str(toppings[found.index(None)])
+                return ToolOutcome(False, f"{unknown!r} is not a topping here, so nothing was removed. "
+                                          f"{self._toppings_are()} The order now: {self._describe()}.")
+            wanted = sorted(t.id for t in found if t is not None)
             lines = [key for key in lines if sorted(key[2]) == wanted]
         if not lines:
             return ToolOutcome(False, f"That is not in the order, so nothing was removed. The order now: "
@@ -334,18 +380,17 @@ class OrderingCapability:
         (key,) = lines
         self._lines.pop(key)
         self._set_in.pop(key, None)
-        self._unsure = ""
+        if key in self._unsure_keys:  # the customer has said which one; removing something else settles nothing
+            self._unsure_keys = []
         self._changed()
-        removed = f"Removed: {self._line_text(key)}. The order now: {self._describe()}."
+        removed = f"Removed: {self._line_text(key)}. The order now: {self._describe()}.{self._ask_both()}"
         return ToolOutcome(True, self._after_change(removed))
 
     def _after_change(self, message: str) -> str:
         """Once the customer has said that is all, a change's answer carries the read-back itself: one LLM step fewer,
-        and no room for an offer first (scripted orders, 2026-12-27). Only words matching the whole order, as it is
+        and no room for an offer first (scripted orders, 2026-12-26). Only words matching the whole order, as it is
         when they are said, count as heard, so a read-back from an earlier call of the same step does not."""
-        if not self._customer_done:
-            return message
-        if self._unsure:
+        if not self._customer_done or self._unsure or self._refused or not self._lines:
             return message
         read_back = self._read_back()
         if not read_back.ok:
@@ -370,8 +415,8 @@ class OrderingCapability:
         for name in asked:
             topping = self.catalogue.topping(name)
             if topping is None:
-                return ToolOutcome(False, f"{name!r} is not a topping here. Tell the customer; find_item 'toppings' "
-                                          "lists them.")
+                return ToolOutcome(False, f"{name!r} is not a topping here. {self._toppings_are()} Give each "
+                                          "topping on its own; if the customer asked for another, tell them.")
             if topping in found:
                 return ToolOutcome(False, f"{topping.name} is asked for twice: each topping goes on once.")
             found.append(topping)
@@ -381,6 +426,9 @@ class OrderingCapability:
                                       f"for. Set nothing for it yet and never choose for the customer: ask which "
                                       f"{limit} they would like.")
         return sorted(found, key=self.catalogue.toppings.index)
+
+    def _toppings_are(self) -> str:
+        return f"The toppings are {_spoken_list([t.name for t in self.catalogue.toppings])}."
 
     def _changed(self) -> None:
         self._version += 1
@@ -392,6 +440,9 @@ class OrderingCapability:
             return refused
         if not self._lines:
             return ToolOutcome(False, "The order is empty: nothing to read back. Ask what the customer would like.")
+        if self._refused:
+            return ToolOutcome(False, "Not yet: something the customer asked for was not set. Ask them about it, and "
+                                      "set it, before reading back.")
         if self._unsure:
             return ToolOutcome(False, f"Not yet: the order has {self._unsure}. Ask the customer whether they want both, "
                                       "or changed one, and set the one they no longer want to 0 before reading back.")
@@ -459,7 +510,7 @@ class OrderingCapability:
         else?") is what a yes answers then, until the cart is asked about again."""
         if self.state == "read_back":
             if "?" in text:
-                self._cart_asked = "cart" in normalise(text)
+                self._cart_asked = asks_the_cart(text)
                 self._yes = self._yes and self._cart_asked
             return
         if self._read_back_version != self._version or self._heard_in_full or self.state != "open":
@@ -470,7 +521,7 @@ class OrderingCapability:
         if names and self.total() in amounts_in(self._said_since):
             self._heard_in_full = True
             self.state = "read_back"
-            self._cart_asked = "?" not in text or "cart" in normalise(text)  # it asks, unless it ends on another question
+            self._cart_asked = "?" not in text or asks_the_cart(text)  # it asks, unless it ends on another question
 
     def heard_as_yes(self, text: str) -> bool:
         """A clear yes that also names nothing of the catalogue ("yes, large" or "yes, with a drink" change the order)."""
@@ -492,10 +543,14 @@ class OrderingCapability:
         changes nothing, after a yes, leaves it)."""
         self._customer_done = self._customer_done or says_done(text)  # a later change is a correction
         self._turn += 1
-        self._unsure = ""  # the customer has had their say: what the agent does next decides
+        self._unsure_keys = []  # the customer has had their say: what the agent does next decides
+        self._refused.clear()
         if self.state != "read_back":
             return
         if self._cart_asked and self.heard_as_yes(text):
             self._yes = True
-        elif not self._yes or takes_back(text) or self._names_the_catalogue(text):
-            self._yes = False
+            return
+        if takes_back(text) or self._names_the_catalogue(text):
+            # a question or a change from the customer: a later "okay" answers what the agent says to it, so the cart
+            # is asked again first (the review of 2026-12-26)
+            self._yes = self._cart_asked = False

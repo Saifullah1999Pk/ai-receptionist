@@ -69,7 +69,7 @@ def test_llm_stage_comes_from_the_agent_when_given(lines):
     assert "LLM TTFT n/a" in part  # unknown for this turn: never LiveKit's double-counted figure
 
 
-# What the caller waits for until they hear anything, the "Okay." included (2026-12-27: e2e_latency counts only the
+# What the caller waits for until they hear anything, the "Okay." included (2026-12-26: e2e_latency counts only the
 # model's reply, so a short "Okay." said while the tools run did not show).
 def test_first_words_after_the_caller_stops_include_a_short_okay(lines):
     from livekit.agents.voice.events import AgentStateChangedEvent, UserStateChangedEvent
