@@ -4,6 +4,9 @@
 
 The repository was called `order-agent` until 2026-12-27; the Python package (`order_agent`), its settings (`ORDER_AGENT_...`) and the agent's message names (`order-agent....`) keep that name for now.
 
+**New here?** [docs/start-here.md](docs/start-here.md) is a one-page tour: the three pages and which are current, how
+the code is layered, and the order to read the talk-to-order work in.
+
 It started as an internship project at Arbisoft, to learn real-time voice agents and how to test them properly. It is a working prototype, not a production service: see [Status and known limits](#status-and-known-limits).
 
 **Contents:** [Real usage](#real-usage) · [Example call](#example-call) · [What works today](#what-works-today) · [How it works](#how-it-works) · [LiveKit and Pipecat](#how-it-relates-to-livekit-and-pipecat) · [Quick start](#quick-start) · [Testing](#how-it-is-tested) · [Architecture](#architecture) · [Limits](#status-and-known-limits) · [Roadmap](#roadmap) · [Contributing](#contributing)
@@ -102,7 +105,7 @@ flowchart LR
     R --> REP[(Call report)]
 ```
 
-This is the ordering job. The help line works the same way, with a menu lookup in place of the order rules. Speech to text is Whisper on your machine, or Deepgram on LiveKit.
+This is the restaurant-ordering job, described below. The help line works the same way, with a menu lookup in place of the order rules, and talk to order with the shared `catalog` and `ordering` capabilities (spec 015). Speech to text is Whisper on your machine, or Deepgram on LiveKit.
 
 **The LLM talks; plain code decides what is allowed.** In an ordering call, the agent can only change the order through tools: `plan_order` (when it has a goal instead of a list), `add_item`, `set_price`, `remove_item`, `set_fees`, `set_minimum_order`, `confirm_order` and `end_call`. Every tool call goes through `order_agent/model/rules.py`, which enforces the brief:
 
@@ -442,7 +445,7 @@ flowchart TD
     V["Pipecat voice head<br/>order_agent/heads/voice"] --> J
     L["LiveKit voice and phone head<br/>order_agent/heads/livekit"] --> J
     H["HTTP head, local only<br/>order_agent/heads/http_api"] --> J
-    J["Jobs: restaurant order, help line<br/>order_agent/jobs"] --> C
+    J["Jobs: restaurant order, help line, talk to order<br/>order_agent/jobs (shared parts in jobs/capabilities)"] --> C
     C["Controller: runs one call<br/>order_agent/controller"] --> M
     M["Model: rules, menus, reports<br/>order_agent/model"]
 ```
@@ -451,7 +454,7 @@ The eval tools in `order_agent/evaltools` sit beside these layers.
 
 - **Model** decides what is allowed (budget, allow-list, forbidden foods, deadline). It knows nothing about voice, web or LLMs.
 - **Controller** runs one call: the transcript, timers, tool calls, the ending and writing the report. It has no web or voice framework either.
-- **Jobs** say what a call is for. Each has its own instructions, tools and report: `restaurant_order` holds the order state, `help_line` answers from the menu file.
+- **Jobs** say what a call is for. Each has its own instructions, tools and report: `restaurant_order` holds the order state, `help_line` answers from the menu file, `talk_to_order` takes a website customer's order from a shop's package in `verticals/`. Parts several jobs can share (`catalog`, `ordering`) are in `jobs/capabilities/`, with no shop's words in them.
 - **Heads** connect a channel to the Controller. The two voice heads listen and speak, through Pipecat or LiveKit. The HTTP head lets a script play the agent by sending requests.
 
 ### Module map
@@ -616,16 +619,19 @@ phones.example.yaml    the phones the agent may call; copy to phones.yaml (git-i
 replay_calls.py        dev tool: replay saved calls through two versions of the rules (offline)
 replay_noise.py        dev tool: replay saved calls with speech-to-text-like noise (offline)
 turn_test.py           dev tool: single-turn tests against the bot's real LLM (tests/live, RUN_LIVE=1)
+talk_to_order_eval.py  the scripted talk-to-order orders on Gemini (evals/talk_to_order/orders.yaml), scored by the cart
 order_agent/
   model/               pure rules and data: brief, matching, rules engine, report
   controller/          one call, no framework: CallSession, the Job interface, nudges, speech filter
-  jobs/registry.py     the jobs a call page offers (restaurant order, help line): page data, request parsing, job factory
+  jobs/registry.py     the jobs a call page offers (restaurant order, help line, talk to order): page data, request parsing, job factory
   jobs/restaurant_order/ the restaurant call: CallController, tool dispatch, prompt, goodbye lines, report
   jobs/help_line/       the restaurant help line (answering role): menu lookup tool, spoken-price guard, report
+  jobs/capabilities/   parts jobs share, with no shop's words (spec 015): catalog (find_item), ordering (the order and its yes)
+  jobs/talk_to_order/  a website customer's order (spec 015): the job, its speech guard and report
   heads/shared/        helpers both speech heads use: call slot, call request, hearing checks, clauses, Gemini probe
   heads/voice/         Pipecat voice head: pipeline, event bridge, LLM factory
   heads/http_api/      FastAPI head for local use: app, schemas, in-memory sessions
-  heads/livekit/       LiveKit voice head (spec 011): tools, local speech, agent, event bridge; page/vendor/ client
+  heads/livekit/       LiveKit voice head (spec 011), where new work goes: tools, local speech, agent, event bridge; page/ (the /livekit page, page/shop/ the demo shop and widget.js), page/vendor/ client
   heads/livekit/phone/  phone calls (spec 012): saved phones, dialler, the help line's number, voicemail, call records
   evaltools/           eval suite tooling: checks, throttle, preflight, eval LLM factories
   evaltools/robot_phone/ a scripted SIP phone for the phone tests, answering and calling
@@ -635,8 +641,8 @@ order_agent/
 briefs/                order briefs
 evals/                 scenarios, expected outcomes, model configs, committed evidence
 specs/                 feature spec, plan, tasks and contracts (specs/001-headless-mvc/); .specify/ holds the spec tooling
-verticals/             menu and policies for planned kinds of business (pizza); not used by code yet
-docs/                  design spec, implementation plan, results write-up
+verticals/             a shop's package: menu, fees, hours and policies (the demo pizza shop), used by talk to order
+docs/                  start-here.md (a reviewer's tour), design spec, implementation plan, results write-up
 spike/                 early go/no-go experiment (kept as evidence)
 tests/                 unit tests
 ```
@@ -669,7 +675,7 @@ tests/                 unit tests
 
 Planned, **not built yet**:
 
-1. **"Talk to order" website widget** ([spec 015](specs/015-talk-to-order/spec.md) and [widget roadmap](specs/015-talk-to-order/widget.md)): stages 0-2 are built (the demo shop page, its cart and the widget; see "3. Talk to order" above). Next: Awais's answers to the spec's open questions, stage 2's check (spoken orders on the demo page), then stage 3 (a trial with a few people). The capabilities (catalogue and ordering) live in `order_agent/jobs/capabilities/` so other kinds of business can share them.
+1. **"Talk to order" website widget** ([spec 015](specs/015-talk-to-order/spec.md) and [widget roadmap](specs/015-talk-to-order/widget.md)): stages 0-2 are built (the demo shop page, its cart and the widget; see "3. Talk to order" above), with Saif's answers to the spec's open questions. Next: spoken orders by people on the demo page (stage 2's check) and a trial (stage 3); then, as Awais asked on 2026-12-27, the widget on any website (stage 4) and an admin panel for each restaurant's menu (stage 6). The capabilities (catalogue and ordering) live in `order_agent/jobs/capabilities/` so other kinds of business can share them.
 2. **Compare LiveKit and Pipecat.** Run the same scenarios on both, compare correct orders, reply times and failures, then decide whether to keep both.
 3. **Ready for real phone numbers** ([spec 014, PR #18](https://github.com/Saifullah1999Pk/ai-receptionist/pull/18), draft): better voicemail detection, a private handover to staff with a hold sound, then calls to real numbers. The last step waits for decisions on the phone company, spending and who may be called.
 4. **Urdu and mixed Urdu-English** conversations.
