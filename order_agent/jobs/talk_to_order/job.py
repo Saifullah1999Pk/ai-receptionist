@@ -200,6 +200,7 @@ class TalkToOrderJob(Job):
             price = self.ordering.unit_price(line)
             if price is not None:
                 amounts |= {price, price * line.quantity, Decimal(line.quantity)}
+        amounts |= {Decimal(line.quantity) for line in self.ordering.held()}  # the read-back names them (FR-021)
         return amounts
 
     # --- the end

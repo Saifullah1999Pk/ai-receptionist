@@ -41,6 +41,10 @@ Gemini or LiveKit and needs Saif's OK.
 - [x] T021 The second review (5663bfa..ac162f6): the exact cart question, the duplicate question kept by other removals,
   a refusal holds the read-back, more take-back words, topping names (findings and rulings in research.md)
 
+- [x] T022 FR-020: the demo page's Remove per line and Empty the cart in plain sight
+- [x] T023 FR-021: `cartItems` in the widget (RPC `order-agent.cart_items`), `RpcCart.cart_items`, the read-back
+  names what the cart already holds
+
 ## Finish
 
 - [ ] T013 README and spec status; review; PR

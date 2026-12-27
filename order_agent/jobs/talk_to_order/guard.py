@@ -47,6 +47,12 @@ def package_amounts(shop: Vertical) -> set[Decimal]:
     return found
 
 
+# The agent's own notes, said aloud (a local browser order, 2026-12-27: "Customer said "That's all"." and "Items ordered:
+# 1 large Margherita (1700 PKR), which is above the minimum."): it speaks to the customer, never about them, and a
+# labelled note is not a reply.
+_NOTES = re.compile(r"\bcustomer'?s?\b|^\W*(?:items?\s+ordered|order\s+summary|note|summary)\s*:", re.I)
+
+
 class SpeechGuard:
     def __init__(self, shop: Vertical, order_amounts: Callable[[], Iterable[Decimal]],
                  cart_filled: Callable[[], bool]) -> None:
@@ -60,6 +66,8 @@ class SpeechGuard:
         reason = None
         if PriceGuard(self._fixed | set(self._order_amounts()), minutes=self._minutes).unknown_amounts(sentence):
             reason = "an amount not in the package"
+        elif _NOTES.search(sentence):
+            reason = "a note about the customer, not words to them"
         elif _DISCOUNT.search(sentence):
             reason = "a discount or something free"
         elif ("?" not in sentence and _IN_THE_CART.search(sentence) and not _NOT_A_CLAIM.search(sentence)

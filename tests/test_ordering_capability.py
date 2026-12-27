@@ -17,10 +17,18 @@ SHOP = load_vertical(Path("verticals/pizza"))
 class Cart:
     """A website's cart: answers each order as told, keeps what it got."""
 
-    def __init__(self, *answers, delay=0.0, fail=None):
+    def __init__(self, *answers, delay=0.0, fail=None, holds=None, holds_delay=0.0):
         self.answers = list(answers) or [SubmitResult.added()]
         self.delay, self.fail = delay, fail
         self.orders = []
+        self.holds, self.holds_delay = holds, holds_delay  # what the cart already holds (FR-021); None: not said
+        self.asked = 0
+
+    async def cart_items(self):
+        self.asked += 1
+        if self.holds_delay:
+            await asyncio.sleep(self.holds_delay)
+        return self.holds
 
     async def submit(self, order):
         self.orders.append(order)
@@ -904,3 +912,77 @@ def test_reading_back_again_without_a_yes_is_fine():
     read_back_heard(o)
     o.heard("Sorry, what was that?")
     assert run(o, "read_back").ok
+
+
+# --- what the cart already holds (FR-021): Saif's test on the demo page (2026-12-27): the cart kept an earlier order,
+# the new one was added on top, and the read-back named only the new one.
+
+from order_agent.jobs.capabilities.base import OrderLine  # noqa: E402
+
+HELD = (OrderLine("chicken-tikka", "large", 1), OrderLine("fries", None, 1), OrderLine("cola-500ml", None, 1))
+
+
+def test_the_read_back_says_what_the_cart_already_holds():
+    o = ordering(Cart(holds=HELD))
+    set_item(o, "margherita", 1, "large")
+    outcome = run(o, "read_back")
+    assert outcome.ok
+    assert o.read_back_text == ("That's 1 large Margherita: 1700 PKR, plus 150 PKR delivery. You already have "
+                                "1 large Chicken Tikka, 1 Fries and 1 Cola in your cart; this order will be added to them.")
+    assert o.read_back_text in outcome.message
+
+
+@pytest.mark.parametrize("holds", [(), None])
+def test_an_empty_cart_or_a_page_that_does_not_say_adds_nothing_to_the_read_back(holds):
+    o = ordering(Cart(holds=holds))
+    set_item(o, "margherita", 1, "large")
+    run(o, "read_back")
+    assert o.read_back_text == "That's 1 large Margherita: 1700 PKR, plus 150 PKR delivery."
+
+
+def test_a_connector_that_cannot_say_adds_nothing():
+    class Plain:
+        async def submit(self, order):
+            return SubmitResult.added()
+
+    o = OrderingCapability(SHOP.catalogue, SHOP.policies.limits, Plain())
+    set_item(o, "margherita", 1, "large")
+    run(o, "read_back")
+    assert "already" not in o.read_back_text
+
+
+def test_a_slow_page_is_not_waited_for_long():
+    o = ordering(Cart(holds=HELD, holds_delay=5.0), cart_ask_secs=0.05)
+    set_item(o, "margherita", 1, "large")
+    assert run(o, "read_back").ok and "already" not in o.read_back_text
+
+
+def test_lines_the_catalogue_does_not_hold_are_left_out():
+    o = ordering(Cart(holds=(OrderLine("sushi", None, 2), OrderLine("fries", None, 1))))
+    set_item(o, "margherita", 1, "large")
+    run(o, "read_back")
+    assert o.read_back_text.endswith("You already have 1 Fries in your cart; this order will be added to them.")
+
+
+def test_the_read_back_with_the_cart_counts_once_heard_and_sends_only_the_new_order():
+    cart = Cart(holds=HELD)
+    o = ordering(cart)
+    set_item(o, "margherita", 1, "large")
+    read_back_heard(o)
+    o.heard("Yes.")
+    assert run(o, "submit_order").ok
+    assert [(line.item_id, line.quantity) for line in cart.orders[0].lines] == [("margherita", 1)]
+
+
+def test_the_read_back_carried_after_that_is_all_says_the_cart_too():
+    o = ordering(Cart(holds=HELD))
+    o.heard("One large margherita. That's all.")
+    assert "You already have 1 large Chicken Tikka" in set_item(o, "margherita", 1, "large").message
+
+
+def test_the_cart_is_not_asked_while_the_customer_is_still_ordering():
+    cart = Cart(holds=HELD)
+    o = ordering(cart)
+    o.heard("One large margherita.")
+    set_item(o, "margherita", 1, "large")
+    assert cart.asked == 0

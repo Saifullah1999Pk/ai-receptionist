@@ -69,6 +69,16 @@ def test_the_widget_holds_no_shop_text_and_no_key():
         assert secret not in widget
 
 
+def test_the_widget_answers_the_agents_two_methods():
+    """The page and the agent name the same RPC methods: adding the order, and what the cart holds (FR-021)."""
+    from order_agent.heads.livekit.cart import ADD_TO_CART, CART_ITEMS
+
+    widget = (SHOP_DIR / "widget.js").read_text(encoding="utf-8")
+    for method in (ADD_TO_CART, CART_ITEMS):
+        assert f'"{method}"' in widget
+    assert "registerRpcMethod(CART_ITEMS, answerCartItems)" in widget
+
+
 # --- the join pass
 
 

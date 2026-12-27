@@ -8,6 +8,8 @@
 // agent asks the page to add the order (LiveKit RPC "order-agent.add_to_cart"); the widget passes it to the site's
 // onOrder and answers with what onOrder returned: {status: "added"} or {status: "failed", reason}. An onOrder that
 // throws, or answers anything else, is a failure. The agent waits 10 seconds at most.
+// Optional: cartItems() gives what the cart already holds, in the order's item format; before reading the order back
+// the agent asks for it (RPC "order-agent.cart_items") and says it (FR-021). Without it the answer is {items: null}.
 // Every piece of text from the server or the call goes onto the page with textContent, never as HTML.
 
 (function () {
@@ -18,6 +20,7 @@
   const CLIENT_PATH = "/livekit/vendor/livekit-client.esm.mjs";
   const JOB_ID = "talk_to_order";
   const ADD_TO_CART = "order-agent.add_to_cart";
+  const CART_ITEMS = "order-agent.cart_items";
   const RESULT_TOPIC = "order-agent.call_result";
   const AGENT_JOIN_MS = 20000;
 
@@ -110,6 +113,16 @@
     }
   }
 
+  async function answerCartItems() {
+    if (typeof options.cartItems !== "function") return JSON.stringify({ items: null });
+    try {
+      const items = await options.cartItems();
+      return JSON.stringify({ items: Array.isArray(items) ? items : null });
+    } catch {
+      return JSON.stringify({ items: null });
+    }
+  }
+
   async function requestPass() {
     let response;
     try {
@@ -170,6 +183,7 @@
     const room = new Room();
     current.room = room;
     room.registerRpcMethod(ADD_TO_CART, answerOrder);
+    room.registerRpcMethod(CART_ITEMS, answerCartItems);
     room.registerTextStreamHandler("lk.transcription", async (reader, participant) => {
       const attributes = (reader.info && reader.info.attributes) || {};
       const id = attributes["lk.segment_id"] || reader.info.id;

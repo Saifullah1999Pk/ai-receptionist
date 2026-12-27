@@ -255,3 +255,23 @@ used, to keep its quota for the demo):
   was spoken before the agent was listening, so it heard only "Actually, make it 3." and rightly asked which item.
   No quota refusals. The caller heard the first words typically 2.25 s after they stopped speaking (16 of 26 turns at
   3 s or less).
+
+## The cart that already holds something (2026-12-27, FR-020, FR-021)
+
+Saif's test on the demo page: the cart kept an earlier order, the new one was added on top (4,700 PKR), and the agent
+had read back only the new one (2,200 PKR). The page now has Remove on each line and "Empty the cart" next to Checkout
+(it was hidden under "Developer check"). Before a read-back the agent asks the page what the cart holds (RPC
+`order-agent.cart_items`, at most 2 s) and says it: "You already have 1 large Chicken Tikka and 1 Fries in your cart;
+this order will be added to them." A page that does not answer is not taken as an empty cart. Two things the tests
+caught on the way: the guard dropped the sentence (the cart's quantities were not amounts it allowed, and "Your cart
+already has" read as a claim that the order was in the cart), so the quantities are allowed and the words changed.
+Emptying the cart keeps the order ids, so a retry of an order already taken still adds nothing. The agent does not
+change what is already in the cart (a voice "empty my cart" would be a second action on the page, with its own yes).
+
+Checked in the browser (test key): with a large Chicken Tikka and Fries already in the cart, "1 large Margherita.
+That's all." was read back with the cart sentence, and the cart then held all three.
+
+The same call showed the agent saying its own notes aloud before setting the item ("Items ordered: 1 large Margherita
+(1700 PKR), which is above the minimum." "Customer said "That's all"."), once in about 50 calls. The guard now drops
+any sentence about "the customer" and labelled notes ("Items ordered:", "Order summary:"): the agent speaks to the
+customer, never about them.

@@ -166,6 +166,13 @@ Illustrative; the wording will vary.
   `toppings`, each at one price per item, at most the package's `max_toppings` on one. Python MUST check each topping and
   the limit, and price an item as its size plus its toppings. The same item and size with other toppings is another
   line. Taking an ingredient off ("no onions") is not supported.
+- **FR-020** (added 2026-12-27, Saif's test on the demo page: the cart kept an earlier order and the new one was added
+  on top, while the agent read back only the new one): the demo page MUST let the customer remove a line and empty the
+  cart, in plain sight.
+- **FR-021** (the same): before the read-back, the agent MUST ask the page what is already in the cart (optional
+  `cartItems` in `TalkToOrder.start`, read by RPC). If something is, the read-back MUST say it, by name and quantity,
+  and that the new order is added to it. A page that does not say is not taken as an empty cart: nothing is said of
+  it. The agent does not change what is already in the cart.
 
 ### What the website receives (proposed)
 
@@ -181,6 +188,9 @@ Illustrative; the wording will vary.
 ```
 
 It answers `added`, or `failed` with a short reason.
+
+Before the read-back, the agent may ask what the cart already holds (FR-021): the page answers `{"items": [...]}` in
+the same item format, or `{"items": null}` when the site did not give `cartItems`.
 
 How a site adds the widget is in [widget.md](widget.md#adding-it-to-a-site).
 

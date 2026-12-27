@@ -1,6 +1,7 @@
 // The demo shop's own code (spec 015 stage 1): what any shop's developers would write. It renders the menu, keeps the
 // cart in this browser, and connects the widget's onOrder to the cart. It looks up its own prices (FR-006) and treats a
-// repeated order id as the same order (FR-005). Text from the server goes onto the page with textContent only.
+// repeated order id as the same order (FR-005). A line can be removed and the cart emptied (FR-020), and the widget
+// can ask what the cart holds (cartItems, FR-021). Text from the server goes onto the page with textContent only.
 
 (function () {
   "use strict";
@@ -105,6 +106,26 @@
     return { status: "added" };
   }
 
+  // FR-020. The order ids stay: a retry of an order already taken still adds nothing.
+  function removeLine(line) {
+    cart.lines = cart.lines.filter((l) => l !== line);
+    save();
+    render();
+    note("");
+  }
+
+  function emptyCart() {
+    cart.lines = [];
+    save();
+    render();
+    note("");
+  }
+
+  // FR-021: what the cart holds, in the order's item format, for the assistant's read-back.
+  function cartItems() {
+    return cart.lines.map((l) => ({ id: l.id, size: l.size, quantity: l.quantity, toppings: [...toppingsOf(l)] }));
+  }
+
   function note(text) {
     document.getElementById("cart-note").textContent = text;
   }
@@ -158,11 +179,15 @@
       const names = toppings.map((id) => findTopping(id).name);
       const extra = names.length ? " with " + names.join(", ") : "";
       const row = make("li");
+      const remove = make("button", "remove", "Remove");
+      remove.type = "button";
+      remove.addEventListener("click", () => removeLine(line));
       row.append(make("span", null, line.quantity + " × " + (line.size ? line.size + " " : "") + item.name + extra),
-                 make("span", null, money(amount)));
+                 make("span", null, money(amount)), remove);
       list.append(row);
     }
     document.getElementById("cart-empty").hidden = cart.lines.length > 0;
+    document.getElementById("empty-cart").hidden = cart.lines.length === 0;
     document.getElementById("cart-total").textContent = cart.lines.length ? "Total: " + money(total) : "";
   }
 
@@ -180,19 +205,14 @@
     renderMenu();
     render();
     document.getElementById("checkout").addEventListener("click", () => note("This is a demo: there is no checkout."));
-    document.getElementById("clear-cart").addEventListener("click", () => {
-      cart = { lines: [], orders: [] };
-      save();
-      render();
-      note("");
-    });
+    document.getElementById("empty-cart").addEventListener("click", emptyCart);
     document.getElementById("sample-order").addEventListener("click", () => {
       const first = shop.sections[0].items[0];
       const size = first.sizes ? Object.keys(first.sizes)[0] : null;
       const answer = addOrder({ order_id: "made-up-order-1", items: [{ id: first.id, size, quantity: 1 }] });
       note("onOrder answered: " + answer.status + (answer.reason ? " (" + answer.reason + ")" : ""));
     });
-    window.TalkToOrder.start({ shop: shopId, onOrder: async (order) => addOrder(order) });
+    window.TalkToOrder.start({ shop: shopId, onOrder: async (order) => addOrder(order), cartItems });
   }
 
   start().catch(() => {

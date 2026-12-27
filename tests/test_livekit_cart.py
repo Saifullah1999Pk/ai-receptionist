@@ -5,7 +5,9 @@ unknown, never added."""
 import asyncio
 import json
 
-from order_agent.heads.livekit.cart import ADD_TO_CART, CALLER_PREFIX, RpcCart, connector_view
+import pytest
+
+from order_agent.heads.livekit.cart import ADD_TO_CART, CALLER_PREFIX, CART_ITEMS, RpcCart, connector_view
 from order_agent.jobs.capabilities.base import ConfirmedOrder, OrderLine
 
 ORDER = ConfirmedOrder("o-1", (OrderLine("chicken-tikka", "medium", 3),))
@@ -64,3 +66,35 @@ def test_only_a_talk_to_order_call_gets_a_connector():
     assert view["connector"]._timeout == 30.0  # an outer bound: the package's cart_answer_seconds decides
     assert connector_view("restaurant_order", room, "abc") is None
     assert connector_view("help_line", room, "abc") is None
+
+
+# --- what the cart already holds (FR-021, Saif's test on 2026-12-27)
+
+
+def cart_items(participant):
+    return asyncio.run(RpcCart(Room(participant), "caller-abc").cart_items())
+
+
+def test_the_page_is_asked_what_the_cart_holds():
+    page = Participant(answer=json.dumps({"items": [
+        {"id": "margherita", "size": "large", "quantity": 2, "toppings": ["olives"]},
+        {"id": "cola-500ml", "size": None, "quantity": 1}]}))
+    assert cart_items(page) == (OrderLine("margherita", "large", 2, ("olives",)), OrderLine("cola-500ml", None, 1))
+    (call,) = page.calls
+    assert call["destination_identity"] == "caller-abc" and call["method"] == CART_ITEMS == "order-agent.cart_items"
+    assert call["response_timeout"] <= 3.0
+
+
+def test_an_empty_cart_is_no_lines():
+    assert cart_items(Participant(answer='{"items": []}')) == ()
+
+
+
+@pytest.mark.parametrize("answer", ['{"items": null}', "yes", '{"items": [{"id": "margherita", "quantity": "two"}]}',
+                                    '{"items": [{"size": "large", "quantity": 1}]}', '{"items": "all"}'])
+def test_a_page_that_does_not_say_clearly_is_not_an_empty_cart(answer):
+    assert cart_items(Participant(answer=answer)) is None
+
+
+def test_no_answer_is_not_an_empty_cart():
+    assert cart_items(Participant(error=RuntimeError("Method not supported at destination"))) is None

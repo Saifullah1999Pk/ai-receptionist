@@ -20,14 +20,16 @@
       <ul id="cart-lines"></ul>
       <p id="cart-empty">Your cart is empty.</p>
       <p id="cart-total" class="total"></p>
-      <button id="checkout" type="button">Checkout</button>
+      <div class="cart-buttons">
+        <button id="checkout" type="button">Checkout</button>
+        <button id="empty-cart" type="button">Empty the cart</button>
+      </div>
       <p id="cart-note" class="note" role="status"></p>
       <details>
         <summary>Developer check (stage 1)</summary>
         <p>Sends a made-up order through the same <code>onOrder</code> the widget uses. Pressing it twice adds it once:
           the order id is the same.</p>
         <button id="sample-order" type="button">Send a made-up order</button>
-        <button id="clear-cart" type="button">Empty the cart</button>
       </details>
     </aside>
   </main>

@@ -168,12 +168,15 @@ class OrderingCapability:
     enforces = ENFORCES
 
     def __init__(self, catalogue: Catalogue, limits: Limits, connector: OrderConnector, *,
-                 new_id: Callable[[], str] = lambda: uuid.uuid4().hex, answer_secs: float | None = None) -> None:
+                 new_id: Callable[[], str] = lambda: uuid.uuid4().hex, answer_secs: float | None = None,
+                 cart_ask_secs: float = 2.0) -> None:
         self.catalogue = catalogue
         self.limits = limits
         self.connector = connector
         self._new_id = new_id
         self._answer_secs = limits.cart_answer_seconds if answer_secs is None else answer_secs
+        self._cart_ask_secs = cart_ask_secs
+        self._held: tuple[OrderLine, ...] | None = None  # what the cart already held when last asked (FR-021)
         self._lines: dict[tuple[str, str | None, tuple[str, ...]], int] = {}
         self.state: State = "open"
         self.answer: SubmitResult | None = None  # the website's last answer
@@ -203,6 +206,8 @@ class OrderingCapability:
 
     async def dispatch(self, tool: str, arguments: Mapping | None) -> ToolOutcome:
         arguments = arguments or {}
+        if tool == READ_BACK or tool == SET_ITEM and self._customer_done:  # a read-back may be given: ask the cart
+            self._held = await self._cart_holds()
         if tool == SET_ITEM:
             return self._set_item_checked(arguments)
         if tool == READ_BACK:
@@ -210,6 +215,17 @@ class OrderingCapability:
         if tool == SUBMIT_ORDER:
             return await self._submit()
         return ToolOutcome(False, f"{tool} is not an {self.name} tool.")
+
+    async def _cart_holds(self) -> tuple[OrderLine, ...] | None:
+        """What the customer's cart already holds, from the connector if it can say (FR-021); None if not, or not in
+        ``cart_ask_secs``: the customer is waiting for the read-back."""
+        ask = getattr(self.connector, "cart_items", None)
+        if ask is None:
+            return None
+        try:
+            return await asyncio.wait_for(ask(), self._cart_ask_secs)
+        except Exception:  # a timeout or a broken connection: not said
+            return None
 
     # --- the order
 
@@ -220,6 +236,10 @@ class OrderingCapability:
 
     def lines(self) -> tuple[OrderLine, ...]:
         return tuple(OrderLine(item_id, size, qty, toppings) for (item_id, size, toppings), qty in self._lines.items())
+
+    def held(self) -> tuple[OrderLine, ...]:
+        """The lines the cart already held when last asked, the catalogue's only (FR-021)."""
+        return tuple(line for line in self._held or () if self.unit_price(line) is not None)
 
     def unit_price(self, line: OrderLine) -> Decimal | None:
         """One of the line's items: its size's price plus its toppings'; None for what the catalogue does not hold."""
@@ -246,9 +266,9 @@ class OrderingCapability:
         things = [self.catalogue.item(line.item_id), *(self.catalogue.topping(t) for t in line.toppings)]
         return [(thing.name, *thing.also) for thing in things if thing is not None]
 
-    def _describe(self) -> str:
+    def _describe(self, lines: tuple[OrderLine, ...] | None = None) -> str:
         parts = []
-        for line in self.lines():
+        for line in self.lines() if lines is None else lines:
             name, *toppings = self._names(line)
             part = f"{line.quantity} {line.size + ' ' if line.size else ''}{name}"
             parts.append(part + (f" with {_spoken_list(toppings)}" if toppings else ""))
@@ -459,6 +479,9 @@ class OrderingCapability:
         text = f"That's {self._describe()}: {_money(self.total(), currency)}"
         delivery = self.catalogue.fees.delivery
         text += f", plus {_money(delivery, currency)} delivery." if delivery else "."
+        held = self.held()
+        if held:
+            text += f" You already have {self._describe(held)} in your cart; this order will be added to them."
         self.read_back_text = text
         self._read_back_version = self._version
         self._read_back_turn = self._turn

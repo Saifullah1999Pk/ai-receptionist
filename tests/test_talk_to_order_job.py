@@ -429,3 +429,35 @@ def test_the_agents_own_okay_after_it_is_not_said_twice():
     assert j.after_acknowledgement("Sure.") == ""  # only a filler: dropped
     assert j.after_acknowledgement("Okay, that's 1 large Margherita.") == "That's 1 large Margherita."
     assert j.after_acknowledgement("Okay, anything else?") == "Okay, anything else?"  # only until one is kept
+
+
+def test_the_read_back_with_what_the_cart_holds_passes_the_guard():
+    """FR-021: quantities already in the cart (7 colas) are not invented amounts."""
+    from order_agent.jobs.capabilities.base import OrderLine
+
+    class Holding(Cart):
+        async def cart_items(self):
+            return (OrderLine("cola-500ml", None, 7), OrderLine("chicken-tikka", "large", 2))
+
+    j = job(Holding())
+    run(j, "set_item", item="margherita", size="large", quantity=1)
+    run(j, "read_back")
+    text = j.ordering.read_back_text
+    assert "You already have 7 Cola and 2 large Chicken Tikka in your cart" in text
+    for sentence in text.split(". "):
+        assert j.spoken_text(sentence) == sentence
+
+
+# Local browser order (2026-12-27): the agent said its notes aloud before setting the item: "Items ordered: 1 large
+# Margherita (1700 PKR), which is above the minimum." and "Customer said "That's all"."
+@pytest.mark.parametrize("sentence", ['Customer said "That\'s all".', "Items ordered: 1 large Margherita (1700 PKR), "
+                                      "which is above the minimum.", "The customer wants one large Margherita.",
+                                      "Order summary: 1 large Margherita."])
+def test_notes_about_the_customer_are_not_spoken(sentence):
+    assert job().spoken_text(sentence) == ""
+
+
+@pytest.mark.parametrize("sentence", ["What would you like?", "Should I add it to your cart?",
+                                      "The food is below the minimum order of 800 PKR."])
+def test_words_to_the_customer_are_spoken(sentence):
+    assert job().spoken_text(sentence) == sentence
