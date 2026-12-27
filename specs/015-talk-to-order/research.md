@@ -282,3 +282,9 @@ as "Chicken Fajita pizzas", "1 large Margherita" as "Margherita"): the agent rea
 Margherita's size, as it should for what it heard. The filled-cart order with toppings said "You already have 1 large
 Chicken Tikka and 1 Fries in your cart; this order will be added to them." and the cart then held all three. The
 guard dropped nothing; no quota refusals.
+
+On the server after deploying ac6f69a (2026-12-27, one call on the demo key, a recorded voice in Chrome over an SSH
+tunnel): with a large Chicken Tikka and Fries already in the cart, "A medium Margherita with extra cheese and
+jalapenos. That's all." was read back with its total and "You already have 1 large Chicken Tikka and 1 Fries in your
+cart; this order will be added to them.", "Yes." added it, and the cart held all three. 10 Gemini requests, no quota
+refusals, nothing dropped by the guard; first words 3.25 s and 1.38 s.
