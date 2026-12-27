@@ -275,3 +275,10 @@ The same call showed the agent saying its own notes aloud before setting the ite
 (1700 PKR), which is above the minimum." "Customer said "That's all"."), once in about 50 calls. The guard now drops
 any sentence about "the customer" and labelled notes ("Items ordered:", "Order summary:"): the agent speaks to the
 customer, never about them.
+
+The eight spoken orders and two with a filled cart on f8d8bb9 (test key): every cart matched what the agent heard.
+In two calls the recording's first words were lost before the agent was listening ("2 chicken fajita pizzas" heard
+as "Chicken Fajita pizzas", "1 large Margherita" as "Margherita"): the agent read back 1 Fajita, and asked the
+Margherita's size, as it should for what it heard. The filled-cart order with toppings said "You already have 1 large
+Chicken Tikka and 1 Fries in your cart; this order will be added to them." and the cart then held all three. The
+guard dropped nothing; no quota refusals.
