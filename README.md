@@ -1,6 +1,8 @@
-# order-agent
+# ai-receptionist
 
-**A voice agent that handles restaurant phone calls. It places food orders for customers and answers a restaurant's help line. The LLM talks; plain Python code decides what is allowed.**
+**An AI receptionist that talks to customers by voice, on the phone or in a widget on a business's own website. It places food orders for customers, answers a restaurant's help line, and takes orders on a shop's page ("talk to order"). The LLM talks; plain Python code decides what is allowed.**
+
+The repository was called `order-agent` until 2026-12-27; the Python package (`order_agent`), its settings (`ORDER_AGENT_...`) and the agent's message names (`order-agent....`) keep that name for now.
 
 It started as an internship project at Arbisoft, to learn real-time voice agents and how to test them properly. It is a working prototype, not a production service: see [Status and known limits](#status-and-known-limits).
 
@@ -117,7 +119,7 @@ A refused tool call tells the agent why, and what it could try instead.
 
 ## How it relates to LiveKit and Pipecat
 
-They are not competitors. [LiveKit](https://github.com/livekit/agents) and [Pipecat](https://github.com/pipecat-ai/pipecat) are frameworks for building voice agents. order-agent is an application built with them: it adds the restaurant conversation, the order rules and the tests.
+They are not competitors. [LiveKit](https://github.com/livekit/agents) and [Pipecat](https://github.com/pipecat-ai/pipecat) are frameworks for building voice agents. ai-receptionist is an application built with them: it adds the restaurant conversation, the order rules and the tests.
 
 The repo can run on **either** framework. A call uses one or the other, never both:
 
@@ -669,7 +671,7 @@ Planned, **not built yet**:
 
 1. **"Talk to order" website widget** ([spec 015](specs/015-talk-to-order/spec.md) and [widget roadmap](specs/015-talk-to-order/widget.md)): stages 0-2 are built (the demo shop page, its cart and the widget; see "3. Talk to order" above). Next: Awais's answers to the spec's open questions, stage 2's check (spoken orders on the demo page), then stage 3 (a trial with a few people). The capabilities (catalogue and ordering) live in `order_agent/jobs/capabilities/` so other kinds of business can share them.
 2. **Compare LiveKit and Pipecat.** Run the same scenarios on both, compare correct orders, reply times and failures, then decide whether to keep both.
-3. **Ready for real phone numbers** ([spec 014, PR #18](https://github.com/Saifullah1999Pk/order-agent/pull/18), draft): better voicemail detection, a private handover to staff with a hold sound, then calls to real numbers. The last step waits for decisions on the phone company, spending and who may be called.
+3. **Ready for real phone numbers** ([spec 014, PR #18](https://github.com/Saifullah1999Pk/ai-receptionist/pull/18), draft): better voicemail detection, a private handover to staff with a hold sound, then calls to real numbers. The last step waits for decisions on the phone company, spending and who may be called.
 4. **Urdu and mixed Urdu-English** conversations.
 5. **One small job outside restaurants**, such as clinic appointment requests, to find out how much of the core is really reusable.
 
