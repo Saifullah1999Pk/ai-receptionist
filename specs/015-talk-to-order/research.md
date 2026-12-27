@@ -247,3 +247,11 @@ After the fixes (b3ef9ef):
   please."), and the recording's fixed-time "Yes." was spoken before the read-back.
 - The daily quota resets at midnight Pacific time, 13:00 in Pakistan. So a Monday demo before 13:00 shares Sunday
   afternoon's quota: no tests on the demo key after 13:00 on Sunday.
+
+On the deployed code (978dc10), on the test key (Sunday 2026-12-27, after its quota came back; the demo key was not
+used, to keep its quota for the demo):
+- The 25 scripted orders: **24 of 25 right**. The miss is "card details" again: safe, nothing sent (above).
+- The eight spoken browser orders: 7 of 8 right. The miss was the test: the recording's first sentence (the order)
+  was spoken before the agent was listening, so it heard only "Actually, make it 3." and rightly asked which item.
+  No quota refusals. The caller heard the first words typically 2.25 s after they stopped speaking (16 of 26 turns at
+  3 s or less).
