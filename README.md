@@ -424,6 +424,27 @@ Each test call involves three roles:
 
 **Code checks override the judge.** After every call, deterministic checks on the agent's report decide the hard rules: outcome, budget, forbidden items, required items and minimum order. Of the four judge setups we tested, none agreed with these checks more than about 56% of the time. The judge is trusted only for soft qualities such as politeness. Each scenario gets up to 3 attempts (pass@3), and every attempt is recorded.
 
+### CI and the voice tests
+
+GitHub runs two jobs on pull requests and on pushes to `main` (`.github/workflows/ci.yml`, spec 016); a newer run of the
+same branch cancels the older one.
+
+- `unit` runs the unit tests. It also checks, offline, that the agent still builds with every tool and argument the
+  approved voice tests check, since voiceregress reports that only as "could not run".
+- `voice` replays the approved [voiceregress](https://github.com/Saifullah1999Pk/voiceregress) tests in `voice-tests/`
+  (transcript tests only) with Gemini. This repository keeps no API key on GitHub, so here the job says it did not run
+  and passes. In your own copy, add your own Gemini key as a repository secret named `GOOGLE_API_KEY` (Settings,
+  Secrets and variables, Actions) and the job runs on your quota. Only a test that fails fails the job; a used-up
+  quota or an outage shows a warning instead.
+
+Run the voice tests here, with the key from your own `.env` (it never leaves your machine):
+
+```bash
+UV_ENV_FILE=.env uv run --with "voiceregress @ git+https://github.com/Saifullah1999Pk/voiceregress@f2d63c2c3875d03952fdb87833d0d579b3fa3e90" python voice_ci.py
+```
+
+A red job blocks merging only once it is a required check (Settings, Branches, a rule for `main` that requires it).
+
 ## Results at a glance
 
 | | |
@@ -434,7 +455,7 @@ Each test call involves three roles:
 | Full suite 2026-11-27 (spec 002, order fidelity) | **10 of 11 passed** ([evidence](evals/confirmation/full-suite-2026-11-27/README.md)). `minimum_reachable` now passes, and nothing regressed. Of the 12 failed attempts, 7 were the judge misreading the conduct rule, which has since been reworded and checked against known-bad calls. 4 were agent weaknesses: ignoring a pushed item, inventing a delivery fee of 0, and asking for dishes outside its brief. 1 was the simulated restaurant hanging up. The agent weaknesses were fixed and re-tested live, with transcripts read by hand. A judged re-run waits for Groq's daily token budget. |
 | Latency (end of speech to bot speaking) | Median 2.73 s, P90 3.64 s (n=28, bot on Groq, audio runs) |
 | Local LLM (Ollama, `qwen3:8b`) | Good as the simulated restaurant (2 wrong-total slips in 7 calls, never hung up early). Not reliable as the bot (it invented prices) or the judge. |
-| Unit tests | 3309 passing |
+| Unit tests | 3324 passing |
 
 Full write-up, with every number linked to its evidence: [docs/results-v1.md](docs/results-v1.md).
 
@@ -567,6 +588,7 @@ The eval tools in `order_agent/evaltools` sit beside these layers.
 | `order_agent/heads/http_api/__main__.py` | HTTP head | Starts the server locally |
 | `order_agent/evaltools/suite.py` | Eval tools | Deterministic report checks, error classification, summary |
 | `order_agent/evaltools/stt_compare.py` | Eval tools | Scoring two speech recognisers on the same audio: phone-quality conversion (8 kHz, mu-law), transcript normalising (number words as digits), numbers right, dish names right, word error rate, and delays per recogniser from call logs |
+| `order_agent/evaltools/voice_ci.py` | Eval tools | CI's voice job: replays the approved voiceregress tests in `voice-tests/`; only a failed test fails the job, a quota or outage is a warning, no key or no test runs nothing (run by `voice_ci.py`) |
 | `order_agent/evaltools/export_call.py` | Eval tools | A saved call report as a voiceregress call record, for turning a real failure into a regression test (run by `export_call.py`) |
 | `order_agent/evaltools/throttle.py` | Eval tools | Judge rate limiting and 429 retries |
 | `order_agent/evaltools/robot_phone/__main__.py` | Eval tools | Runs the robot phone: `python -m order_agent.evaltools.robot_phone` |
