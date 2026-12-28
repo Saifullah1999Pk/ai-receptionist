@@ -1,5 +1,7 @@
 from datetime import datetime
 
+import pytest
+
 from order_agent.config import Settings, load_settings, pick_model
 
 
@@ -207,3 +209,22 @@ def test_stt_setting_refuses_other_values():
 
     with pytest.raises(ValidationError):
         Settings(stt="whisperx")
+
+
+def test_more_models_by_default_a_list_and_none_turns_them_off(monkeypatch):
+    """Both models ran out of their free daily quota on 2026-12-26; the quota is counted per model. (Changed the
+    same day, reason: the third model became a list, so tests and busy days can't use up the demo's quota.)"""
+    _clean(monkeypatch)
+    monkeypatch.delenv("ORDER_AGENT_MORE_MODELS", raising=False)
+    assert load_settings().more_models == ("gemini-3.1-flash-lite",)
+    monkeypatch.setenv("ORDER_AGENT_MORE_MODELS", "gemini-a, gemini-b")
+    assert load_settings().more_models == ("gemini-a", "gemini-b")
+    monkeypatch.setenv("ORDER_AGENT_MORE_MODELS", "none")
+    assert load_settings().more_models == ()
+
+
+@pytest.mark.parametrize("text", ["None", " NONE "])
+def test_none_turns_the_more_models_off_in_any_case(monkeypatch, text):
+    _clean(monkeypatch)
+    monkeypatch.setenv("ORDER_AGENT_MORE_MODELS", text)
+    assert load_settings().more_models == ()

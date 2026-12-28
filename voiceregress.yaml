@@ -1,5 +1,5 @@
 # voiceregress (https://github.com/Saifullah1999Pk/voiceregress): the approved tests in voice-tests/ run in CI
-# (spec 014, voice_ci.py). The rules find failures in imported calls; the target builds the agent for a replay.
+# (spec 016, voice_ci.py). The rules find failures in imported calls; the target builds the agent for a replay.
 version: 1
 target: order_agent.heads.livekit.replay_target:build
 redact:

@@ -9,7 +9,7 @@ from order_agent.model.brief import OrderBrief, WantedLine
 @pytest.fixture(autouse=True)
 def _no_real_env_file(monkeypatch):
     """Tests never read the developer's .env (CI has none): load_settings() would put its keys in os.environ for every
-    later test, so a test could pass here only because an earlier one loaded a real key (spec 014). A test about .env
+    later test, so a test could pass here only because an earlier one loaded a real key (spec 016). A test about .env
     reading patches load_dotenv itself."""
     monkeypatch.setattr("order_agent.config.load_dotenv", lambda *a, **k: False)
 

@@ -1,4 +1,4 @@
-"""evaltools/voice_ci: what CI does with the approved voiceregress tests (spec 014). No network, no voiceregress."""
+"""evaltools/voice_ci: what CI does with the approved voiceregress tests (spec 016). No network, no voiceregress."""
 
 import subprocess
 
@@ -71,7 +71,7 @@ def test_without_the_key_nothing_is_run(tmp_path, monkeypatch, capsys):
     assert capsys.readouterr().out.startswith("::notice::no GOOGLE_API_KEY secret")
 
 
-# The unit job checks offline what voiceregress would only report as "could not run" (review of 014, I1).
+# The unit job checks offline what voiceregress would only report as "could not run" (review of 016, I1).
 from order_agent.evaltools.voice_ci import missing_for  # noqa: E402
 
 

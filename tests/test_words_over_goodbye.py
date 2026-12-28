@@ -98,7 +98,7 @@ async def test_end_call_after_a_goodbye_in_its_own_words_is_answered_once_too(br
                          whisper=[("It takes two hours.", 0.05), ("No, sorry, thirty minutes.", 0.2), ("Wait, wait.", 0.2)],
                          llm=[(0, [bye, call("end_call", END)]), (0, [bye, call("end_call", END, "c2")]), (0, [])]) as c:
         # Checking "no report yet" once the second request has started raced with that request's own end_call (spec
-        # 014: it lost on Linux); the request count when the report is written does not depend on timing.
+        # 016: it lost on Linux); the request count when the report is written does not depend on timing.
         monkeypatch.setattr(session_module, "write_report",
                             lambda report, out: (requests_when_written.append(len(c.llm.requests)), record(report, out))[1])
         for heard in (1, 2):

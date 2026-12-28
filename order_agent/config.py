@@ -17,6 +17,10 @@ class Settings(BaseModel):
     groq_api_key: str | None = None
     model: str = "gemini-3.5-flash-lite"
     fallback_model: str = "gemini-2.5-flash"
+    # LiveKit head: more models, asked in turn when those before are slow or refuse (both ran out of their free daily
+    # quota on 2026-12-26; it is counted per model). ORDER_AGENT_MORE_MODELS: names joined by commas, or "none".
+    # Checked 2026-12-26: the preview models are not on API v1; gemini-3.8-flash took over 12 s with the tools.
+    more_models: tuple[str, ...] = ("gemini-3.1-flash-lite",)
     llm_provider: Literal["gemini", "groq", "ollama"] = "gemini"
     groq_model: str = "qwen/qwen3.8-27b"
     # Groq is for testing (the judge), not part of the agent (Saif, 2026-12-06): both Groq uses are off unless asked.
@@ -79,6 +83,15 @@ def require_google_key(settings: Settings) -> str:
     return settings.google_api_key
 
 
+def _names(text: str | None) -> tuple[str, ...] | None:
+    """Names joined by commas; "none" for none, nothing for the default."""
+    if not text:
+        return None
+    if text.strip().lower() == "none":
+        return ()
+    return tuple(name.strip() for name in text.split(",") if name.strip())
+
+
 def load_settings() -> Settings:
     load_dotenv()
     values = {
@@ -86,6 +99,7 @@ def load_settings() -> Settings:
         "groq_api_key": os.getenv("GROQ_API_KEY"),
         "model": os.getenv("ORDER_AGENT_MODEL"),
         "fallback_model": os.getenv("ORDER_AGENT_FALLBACK_MODEL"),
+        "more_models": _names(os.getenv("ORDER_AGENT_MORE_MODELS")),
         "llm_provider": os.getenv("ORDER_AGENT_LLM_PROVIDER"),
         "groq_model": os.getenv("ORDER_AGENT_GROQ_MODEL"),
         "backup_llm": os.getenv("ORDER_AGENT_BACKUP_LLM"),
@@ -120,7 +134,7 @@ def load_settings() -> Settings:
         "line_user": os.getenv("ORDER_AGENT_LINE_USER"),
         "line_password": os.getenv("ORDER_AGENT_LINE_PASSWORD"),
     }
-    return Settings(**{k: v for k, v in values.items() if v})
+    return Settings(**{k: v for k, v in values.items() if v or (k == "more_models" and v == ())})
 
 
 async def pick_model(settings: Settings, probe: Callable[[str], Awaitable[bool]]) -> str:

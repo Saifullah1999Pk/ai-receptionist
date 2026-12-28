@@ -1,4 +1,4 @@
-"""The approved voiceregress tests still fit the agent (spec 014, review I1), checked offline in the unit job.
+"""The approved voiceregress tests still fit the agent (spec 016, review I1), checked offline in the unit job.
 
 voiceregress reports an agent that cannot be built, or lost a tool or argument a test checks, as "could not run", which
 the voice job only warns about. Here a change that breaks either fails the unit tests instead.

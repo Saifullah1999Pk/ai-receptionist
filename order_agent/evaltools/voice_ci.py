@@ -1,4 +1,4 @@
-"""What CI does with the approved voiceregress tests (spec 014; run by voice_ci.py in the voice job).
+"""What CI does with the approved voiceregress tests (spec 016; run by voice_ci.py in the voice job).
 
 voiceregress replays each approved transcript test against the agent and exits 0 (passed), 1 (a test failed) or 2
 (could not run). Only 1 fails the job: a quota or an outage is not a regression. Without the Gemini key, or without an

@@ -21,7 +21,7 @@ jobs:
       - run: uv sync --locked
       - run: uv run pytest -q
   voice:
-    # The approved voiceregress tests (spec 014). Only a failed test fails this job; see order_agent/evaltools/voice_ci.py.
+    # The approved voiceregress tests (spec 016). Only a failed test fails this job; see order_agent/evaltools/voice_ci.py.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

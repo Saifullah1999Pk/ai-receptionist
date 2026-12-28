@@ -1,6 +1,6 @@
 # Feature Specification: CI with the approved voice tests
 
-**Feature Branch**: `014-ci` (stacked on `feat/voiceregress`)
+**Feature Branch**: `014-ci` (the spec is 016 since 2026-12-28: 014 is now Awais's real-phone spec; it was stacked on `feat/voiceregress`, merged as PR #17)
 
 **Created**: 2026-12-23
 

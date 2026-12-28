@@ -5,7 +5,7 @@
 repository secret `GOOGLE_API_KEY` and runs `voice_ci.py` with a pinned voiceregress (`v0.1.0` from GitHub, installed
 only for that step with `uv run --with`). `voice_ci.py` is a thin script; the decision lives in
 `order_agent/evaltools/voice_ci.py`, plain Python with no voiceregress import, so it is unit-tested offline.
-**Spec:** `specs/014-ci/spec.md`. **Constitution check:** passes. III: the decision is test-first and offline. IV: an
+**Spec:** `specs/016-ci/spec.md`. **Constitution check:** passes. III: the decision is test-first and offline. IV: an
 outage or quota failure (exit 2) is not counted as the bot's failure. V: free runners and Gemini's free tier; the key
 only in GitHub's secret store and the voice job's environment.
 

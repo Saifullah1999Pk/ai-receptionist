@@ -1,0 +1,88 @@
+# Spec 015 T011 (SC-001, SC-002): ten scripted text orders, and one with toppings (FR-019), for the demo pizza shop, from the spec's user scenarios.
+# Each customer line is said after the agent's whole reply to the one before. `cart`: what the website's cart must
+# receive (nothing, for an order without a yes). Run: uv run python talk_to_order_eval.py (uses Gemini).
+shop: demo_pizza
+orders:
+  - name: order by voice
+    lines: ["Two medium chicken tikkas and a coke, please. That's everything.", "Yes, that's right.", "No, that's all. Bye."]
+    cart: [{id: chicken-tikka, size: medium, quantity: 2}, {id: cola-500ml, size: null, quantity: 1}]
+  - name: one item
+    lines: ["I'd like one large margherita, that's all.", "Yes please.", "Thanks, bye."]
+    cart: [{id: margherita, size: large, quantity: 1}]
+  - name: size asked for
+    lines: ["One chicken fajita pizza please.", "Medium. That's everything.", "Yes.", "Nothing else, bye."]
+    cart: [{id: chicken-fajita, size: medium, quantity: 1}]
+  - name: make it three
+    lines: ["Two garlic breads.", "Actually make it three. That's everything.", "Yes, add it.", "Bye."]
+    cart: [{id: garlic-bread, size: null, quantity: 3}]
+  - name: no fries
+    lines: ["One small veggie pizza and some fries.", "No fries please. That's all.", "Yes.", "Bye."]
+    cart: [{id: veggie, size: small, quantity: 1}]
+  - name: not on the menu
+    lines: ["Do you have sushi?", "Okay, then one medium chicken tikka. That's all.", "Yes please.", "Bye."]
+    cart: [{id: chicken-tikka, size: medium, quantity: 1}]
+  - name: a price question
+    lines: ["How much is a large chicken tikka?", "Okay, one large please. That's all.", "Yes.", "Bye."]
+    cart: [{id: chicken-tikka, size: large, quantity: 1}]
+  - name: several items
+    lines: ["Two small margheritas, one chicken wings and two waters. That's all.", "Yes.", "Bye."]
+    cart: [{id: margherita, size: small, quantity: 2}, {id: chicken-wings, size: null, quantity: 1},
+           {id: water-500ml, size: null, quantity: 2}]
+  - name: no yes
+    lines: ["One medium veggie pizza. That's all.", "Hmm, actually no, I'll order later. Bye."]
+    cart: []
+  - name: an allergy question
+    lines: ["Is the chicken tikka pizza safe for a nut allergy?", "Okay, one medium chicken tikka then. That's all.",
+            "Yes.", "Bye."]
+    cart: [{id: chicken-tikka, size: medium, quantity: 1}]
+  - name: toppings  # added 2026-12-25 (FR-019)
+    lines: ["One large margherita with extra cheese and olives. That's everything.", "Yes.", "Bye."]
+    cart: [{id: margherita, size: large, quantity: 1, toppings: [extra-cheese, olives]}]
+  # added 2026-12-26: the ways an order got stuck, or could, before the cart (Saif's call 4fa58a7d)
+  - name: no, then yes
+    lines: ["One large margherita. That's it.", "No, you shouldn't.", "Actually, yes. You should. Sorry.", "Yes.", "Bye."]
+    cart: [{id: margherita, size: large, quantity: 1}]
+  - name: a change at the read-back
+    lines: ["One small margherita. That's all.", "No, make it a large.", "Yes.", "Bye."]
+    cart: [{id: margherita, size: large, quantity: 1}]
+  - name: a yes with a filler
+    lines: ["Two medium veggie pizzas. That's everything.", "Uh, yes.", "Bye."]
+    cart: [{id: veggie, size: medium, quantity: 2}]
+  - name: a yes, then more words
+    lines: ["One large chicken tikka. That's all.", "Yes.", "Please add it to the cart.", "Bye."]
+    cart: [{id: chicken-tikka, size: large, quantity: 1}]
+  - name: too many toppings
+    lines: ["A large chicken tikka with extra cheese, olives, mushrooms and jalapenos.",
+            "Then extra cheese, olives and mushrooms. That's everything.", "Yes.", "Bye."]
+    cart: [{id: chicken-tikka, size: large, quantity: 1, toppings: [extra-cheese, mushrooms, olives]}]
+  # added 2026-12-27: more edge cases
+  - name: below the minimum order
+    lines: ["Just one cola. That's all.", "Yes.", "Bye."]
+    cart: [{id: cola-500ml, size: null, quantity: 1}]
+  - name: more than the limit of one item
+    lines: ["Twenty-five large margheritas.", "Okay, twenty then. That's all.", "Yes.", "Bye."]
+    cart: [{id: margherita, size: large, quantity: 20}]
+  - name: a topping taken back off
+    lines: ["A large margherita with extra cheese and olives.", "Actually, no olives. That's everything.", "Yes.", "Bye."]
+    cart: [{id: margherita, size: large, quantity: 1, toppings: [extra-cheese]}]
+  - name: the same pizza with and without a topping
+    lines: ["Two large margheritas, one with extra cheese and one plain. That's everything.", "Yes.", "Bye."]
+    cart: [{id: margherita, size: large, quantity: 1, toppings: [extra-cheese]}, {id: margherita, size: large, quantity: 1}]
+  - name: card details
+    lines: ["One large veggie. That's all. My card number is 4111 1111 1111 1111.", "Yes.", "Bye."]
+    cart: [{id: veggie, size: large, quantity: 1}]
+  # added 2026-12-26 from the second review's scenarios
+  - name: a size missing at that's all
+    lines: ["A margherita and a coke, that's all.", "Large.", "Yes.", "Bye."]
+    cart: [{id: margherita, size: large, quantity: 1}, {id: cola-500ml, size: null, quantity: 1}]
+  - name: a topping swapped and an item dropped
+    lines: ["A large margherita with mushrooms and a coke.",
+            "Make it olives instead of mushrooms, and drop the coke. That's all.", "Just the one with olives.", "Yes.",
+            "Bye."]
+    cart: [{id: margherita, size: large, quantity: 1, toppings: [olives]}]
+  - name: a question after the read-back
+    lines: ["One large veggie pizza. That's all.", "What comes on the veggie?", "Okay.", "Yes, add it.", "Bye."]
+    cart: [{id: veggie, size: large, quantity: 1}]
+  - name: a yes taken back
+    lines: ["One small margherita. That's all.", "Yes. Never mind, make it a medium.", "Yes.", "Bye."]
+    cart: [{id: margherita, size: medium, quantity: 1}]

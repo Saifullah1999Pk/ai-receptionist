@@ -13,6 +13,8 @@ from order_agent.heads.livekit.local_tts import ClauseTokenizer, KokoroTTS
 from order_agent.heads.livekit.session_factory import (
     GENAI_ATTEMPTS,
     LLM_HEDGE_SECS,
+    LLM_REFUSED_SECS,
+    LLM_WAIT_LINE,
     LLM_TIMEOUT_SECS,
     MAX_TOOL_STEPS,
     SpeechModels,
@@ -60,7 +62,9 @@ async def test_default_session_options():
     detector = opts.turn_handling["turn_detection"]
     assert isinstance(detector, inference.TurnDetector) and detector.model == "turn-detector-v1-mini"
     assert opts.interruption["mode"] == "vad" and opts.interruption["resume_false_interruption"] is True
-    assert opts.preemptive_generation["enabled"] is True and opts.preemptive_generation["preemptive_tts"] is False
+    # Off since 2026-12-25 (changed test, reason): a reply started before the caller has finished is thrown away when
+    # they go on, and those requests used up Gemini's per-minute quota on call 9c36b5a4.
+    assert opts.preemptive_generation["enabled"] is False
     # LiveKit's own endpointing defaults for its streaming (audio) turn detector, not overridden
     assert opts.endpointing["min_delay"] == 0.3 and opts.endpointing["max_delay"] == 2.5
     assert opts.max_tool_steps == MAX_TOOL_STEPS == 10
@@ -88,9 +92,12 @@ async def test_gemini_llm_uses_pick_model_then_the_other_model():
     settings = Settings(google_api_key="test-key")
     model = await choose_model(settings, probe)
     assert asked == ["gemini-3.5-flash-lite"] and model == "gemini-2.5-flash"
-    assert _models(build_llm(settings, model)) == ["gemini-2.5-flash", "gemini-3.5-flash-lite"]
-    assert _models(build_llm(settings, "gemini-3.5-flash-lite")) == ["gemini-3.5-flash-lite", "gemini-2.5-flash"]
-    same = Settings(google_api_key="test-key", fallback_model="gemini-3.5-flash-lite")
+    # Changed test (reason): more models since 2026-12-26: both models ran out of their free daily quota (it is
+    # counted per model), and the demo page could not take orders until it came back.
+    more = ["gemini-3.1-flash-lite"]
+    assert _models(build_llm(settings, model)) == ["gemini-2.5-flash", "gemini-3.5-flash-lite", *more]
+    assert _models(build_llm(settings, "gemini-3.5-flash-lite")) == ["gemini-3.5-flash-lite", "gemini-2.5-flash", *more]
+    same = Settings(google_api_key="test-key", fallback_model="gemini-3.5-flash-lite", more_models=())
     assert _models(build_llm(same, "gemini-3.5-flash-lite")) == ["gemini-3.5-flash-lite"]
 
 
@@ -99,6 +106,8 @@ async def test_only_the_other_model_is_the_retry():
     assert opts.max_retry == 0 and opts.timeout == LLM_TIMEOUT_SECS
     gemini = build_llm(Settings(google_api_key="test-key"), "gemini-3.5-flash-lite")
     assert gemini.hedge_secs == LLM_HEDGE_SECS < 3 and gemini.limit_secs == LLM_TIMEOUT_SECS >= 10
+    # out of quota (call 9c36b5a4): refused models are waited for within the minute, and the caller hears why
+    assert gemini.refused_secs == LLM_REFUSED_SECS >= 30 and gemini.wait_line == LLM_WAIT_LINE == "One moment, please. "
     for one in gemini.models:
         assert isinstance(one, google.LLM)
         assert one._opts.http_options.retry_options.attempts == GENAI_ATTEMPTS == 1
@@ -161,7 +170,8 @@ async def test_one_model_can_go_on_after_the_others_tool_call():
     from livekit.agents import llm as lk_llm
 
     sent = []
-    gemini = build_llm(Settings(google_api_key="test-key"), "gemini-3.5-flash-lite")
+    # Changed test (reason): two models, as before more models (2026-12-26); the store is shared by all of them.
+    gemini = build_llm(Settings(google_api_key="test-key", more_models=()), "gemini-3.5-flash-lite")
     first, other = gemini.models
     first._client = _gemini_client(sent, {first.model: [types.Part(
         function_call=types.FunctionCall(id="c1", name="look_up", args={}), thought_signature=b"signed")]})
@@ -215,5 +225,11 @@ def test_a_plugin_without_the_private_signature_store_still_makes_a_model(monkey
     given = []
     monkeypatch.setattr(session_factory.google, "LLM", Bare)
     monkeypatch.setattr(session_factory, "HedgedLLM", lambda models, **_options: given.append(models) or "hedged")
-    assert build_llm(Settings(google_api_key="test-key"), "gemini-3.5-flash-lite") == "hedged"
+    # Changed test (reason): two models, as before more models (2026-12-26).
+    assert build_llm(Settings(google_api_key="test-key", more_models=()), "gemini-3.5-flash-lite") == "hedged"
     assert len(given[0]) == 2
+
+
+def test_the_caller_cannot_type_to_the_agent():
+    """Spec 015 review: a talk-to-order page may send data (its cart's answer), but typed chat is not caller speech."""
+    assert room_options().text_input is False
