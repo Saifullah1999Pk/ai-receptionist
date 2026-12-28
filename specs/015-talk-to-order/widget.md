@@ -23,6 +23,8 @@
       return ok ? { status: "added" }
                 : { status: "failed", reason: "Item unavailable" };
     },
+    // Optional (FR-021): what the cart holds now, in the order's item format, so the read-back can say it.
+    cartItems: () => myCart.items(),
   });
 </script>
 ```

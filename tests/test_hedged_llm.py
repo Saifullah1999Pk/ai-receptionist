@@ -1,5 +1,6 @@
 """The first of two LLMs to answer is used (Saif's calls 20261214-162227 and 163124 ended on slow Gemini replies)."""
 
+import asyncio
 import time
 
 import pytest
@@ -13,11 +14,11 @@ def _say(text: str):
     return llm.ChatChunk(id="x", delta=llm.ChoiceDelta(role="assistant", content=text))
 
 
-async def _ask(models, *, hedge=0.1, limit=0.6) -> tuple[str, float]:
+async def _ask(models, *, hedge=0.1, limit=0.6, **options) -> tuple[str, float]:
     ctx = llm.ChatContext()
     ctx.add_message(role="user", content="Yes.")
     started, text = time.perf_counter(), ""
-    hedged = HedgedLLM(models, hedge_secs=hedge, limit_secs=limit, retry_secs=0.05)
+    hedged = HedgedLLM(models, hedge_secs=hedge, limit_secs=limit, retry_secs=0.05, **options)
     async with hedged.chat(chat_ctx=ctx, conn_options=APIConnectOptions(max_retry=0, timeout=limit)) as stream:
         async for chunk in stream:
             text += (chunk.delta.content or "") if chunk.delta else ""
@@ -62,13 +63,17 @@ async def test_a_failed_model_is_replaced_at_once():
 class _Flaky(ScriptedLLM):
     """Refuses the first ``failures`` requests, then answers."""
 
-    def __init__(self, failures: int, text: str = "Go ahead.", *, retryable: bool = True) -> None:
+    def __init__(self, failures: int, text: str = "Go ahead.", *, retryable: bool = True, status: int = 0) -> None:
         super().__init__()
-        self.failures, self.text, self.retryable, self.asked = failures, text, retryable, 0
+        self.failures, self.text, self.retryable, self.status, self.asked = failures, text, retryable, status, 0
+        self.times: list[float] = []
 
     def chat(self, **kwargs):
         self.asked += 1
+        self.times.append(time.perf_counter())
         if self.asked <= self.failures:
+            if self.status:
+                raise APIStatusError("You exceeded your current quota", status_code=self.status, retryable=False)
             raise APIConnectionError("high demand", retryable=self.retryable)
         self.scripts.append((0, [_say(self.text)]))
         return super().chat(**kwargs)
@@ -95,6 +100,66 @@ async def test_it_fails_once_every_model_has_failed_and_time_is_up():
     with pytest.raises(APIConnectionError, match="every model failed"):
         await _ask([_Flaky(99), _Flaky(99)], hedge=0.1, limit=0.3)
     assert time.perf_counter() - started < 2
+
+
+async def test_a_model_that_keeps_refusing_is_asked_again_less_and_less_often():
+    """Call 9c36b5a4 (2026-12-25): out of quota, both models were asked again every second for 20 s, and each refusal
+    counted against the quota too. Each wait is twice the one before."""
+    first, second = _Flaky(99, status=429), _Flaky(99, status=429)
+    with pytest.raises(APIConnectionError, match="every model failed"):
+        await _ask([first, second], limit=0.2, refused_secs=1.0)
+    gaps = [later - earlier for earlier, later in zip(first.times, first.times[1:])]
+    assert len(gaps) >= 4 and all(gap >= 0.9 * 0.05 * 2 ** n for n, gap in enumerate(gaps))  # 0.05, 0.1, 0.2, 0.4
+
+
+async def test_refusals_ask_few_times_however_long_the_wait():
+    first, second = _Flaky(99, status=429), _Flaky(99, status=429)
+    with pytest.raises(APIConnectionError):
+        await _ask([first, second], limit=0.2, refused_secs=1.5)
+    assert first.asked <= 7 and second.asked <= 7  # every 0.05 s it was 30 each
+
+
+async def test_models_out_of_quota_are_waited_for_past_the_reply_limit():
+    """A quota of so many requests a minute comes back within the minute: the reply limit is for a slow model."""
+    first, second = _Flaky(4, status=429), _Flaky(99, status=429)
+    text, took = await _ask([first, second], limit=0.2, refused_secs=2.0)
+    assert text == "Go ahead." and took > 0.2
+
+
+async def test_the_caller_hears_a_wait_line_while_every_model_refuses():
+    first, second = _Flaky(3, status=429), _Flaky(99, status=429)
+    text, _ = await _ask([first, second], limit=0.2, refused_secs=2.0, wait_line="One moment, please. ")
+    assert text == "One moment, please. Go ahead."
+
+
+async def test_a_model_that_answers_needs_no_wait_line():
+    first, second = _Flaky(1, status=429), ScriptedLLM([(0, [_say("Go ahead.")])])
+    text, _ = await _ask([first, second], hedge=5, refused_secs=2.0, wait_line="One moment, please. ")
+    assert text == "Go ahead."
+
+
+async def test_the_wait_line_is_said_once():
+    first, second = _Flaky(4, status=429), _Flaky(99, status=429)
+    text, _ = await _ask([first, second], limit=0.2, refused_secs=2.0, wait_line="One moment, please. ")
+    assert text.count("One moment") == 1
+
+
+async def test_the_wait_line_is_not_said_again_in_the_next_step_of_the_same_turn():
+    """The review of 2026-12-26: a turn with several tool steps is several requests; the caller heard the line again."""
+    first, second = _Flaky(2, status=429), _Flaky(99, status=429)
+    hedged = HedgedLLM([first, second], hedge_secs=0.1, limit_secs=0.2, retry_secs=0.05, refused_secs=2.0,
+                       rest_secs=0, wait_line="One moment, please. ")
+    texts = []
+    for _ in range(2):
+        first.asked = 0
+        ctx = llm.ChatContext()
+        ctx.add_message(role="user", content="Yes.")
+        text = ""
+        async with hedged.chat(chat_ctx=ctx, conn_options=APIConnectOptions(max_retry=0, timeout=0.2)) as stream:
+            async for chunk in stream:
+                text += (chunk.delta.content or "") if chunk.delta else ""
+        texts.append(text)
+    assert texts == ["One moment, please. Go ahead.", "Go ahead."]
 
 
 class _BreaksOff(ScriptedLLM):
@@ -152,3 +217,47 @@ async def test_a_tool_call_already_sent_is_not_repeated_when_the_reply_breaks_of
     first, second = _BreaksOff([call]), ScriptedLLM([(0, [_say("No")])])
     await _ask([first, second], hedge=5, limit=2)
     assert first.asked == 1 and not second.requests
+
+
+async def test_every_request_is_counted_so_a_call_can_be_measured():
+    """Call 9c36b5a4 used up a minute's quota and the log could not say how many requests it had made."""
+    first, second = _Flaky(1, status=429), ScriptedLLM([(0, [_say("Go ahead.")])])
+    hedged = HedgedLLM([first, second], hedge_secs=5, limit_secs=0.6, retry_secs=0.05)
+    for _ in range(2):
+        ctx = llm.ChatContext()
+        ctx.add_message(role="user", content="Yes.")
+        async with hedged.chat(chat_ctx=ctx) as stream:
+            async for _chunk in stream:
+                pass
+    assert hedged.requests == first.asked + len(second.requests) == 3
+
+
+async def _one(hedged):
+    ctx = llm.ChatContext()
+    ctx.add_message(role="user", content="Yes.")
+    text = ""
+    # no LiveKit retries, as in a call (session_factory.LLM_CONN_OPTIONS): the hedged LLM's own are under test
+    async with hedged.chat(chat_ctx=ctx, conn_options=APIConnectOptions(max_retry=0, timeout=5)) as stream:
+        async for chunk in stream:
+            text += (chunk.delta.content or "") if chunk.delta else ""
+    return text
+
+
+async def test_a_model_out_of_quota_is_asked_last_for_a_while():
+    """2026-12-26: two of the three models were out of their daily quota, and every request asked both of them first:
+    two refusals and about a second lost before each reply."""
+    first, second = _Flaky(99, status=429), ScriptedLLM([(0, [_say("One.")]), (0, [_say("Two.")])])
+    hedged = HedgedLLM([first, second], hedge_secs=5, limit_secs=0.6, retry_secs=5, rest_secs=0.3)
+    assert await _one(hedged) == "One." and first.asked == 1
+    assert await _one(hedged) == "Two." and first.asked == 1  # resting: the other one is asked first
+    await asyncio.sleep(0.35)
+    second.scripts.append((0, [_say("Three.")]))
+    assert await _one(hedged) == "Three." and first.asked == 2  # rested: asked first again
+
+
+async def test_a_resting_model_is_still_asked_when_the_others_fail():
+    first, second = _Flaky(1, status=429), _Flaky(99, status=429)
+    hedged = HedgedLLM([first, second], hedge_secs=5, limit_secs=0.6, retry_secs=10, rest_secs=10)
+    with pytest.raises(APIConnectionError):
+        await _one(hedged)  # both refuse: both rest
+    assert await _one(hedged) == "Go ahead."  # first answers its second request

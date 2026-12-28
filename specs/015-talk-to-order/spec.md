@@ -2,7 +2,7 @@
 
 **Created**: 2026-12-24
 
-**Status**: Draft, for Awais's approval. Nothing is built.
+**Status**: Draft, for Awais's approval. Stages 0-2 are built on branch `feat/talk-to-order` ([plan](plan.md), [tasks](tasks.md), [research and checks](research.md)), taking the suggested answers to the open questions.
 
 **Input**: "It might be a widget on a pizza site… we develop and hand over the widget and settings to their dev team." Each vertical has its own spec, menu and policies.
 
@@ -67,8 +67,8 @@ class OrderConnector(Protocol):
 | Tool | From | Does | Refused when |
 |---|---|---|---|
 | `find_item` | `catalog` | Gives an item's description, sizes and prices, or lists a section | Never; it says plainly when nothing matches |
-| `set_item` | `ordering` | Sets an item and size to a quantity. Setting 3 after 2 gives 3; 0 removes it | The item or size is not in the catalogue, a size is missing, or the quantity is over the limit |
-| `read_back` | `ordering` | Gives the exact order and total to say | The order is empty |
+| `set_item` | `ordering` | Sets an item, size and toppings to a quantity. Setting 3 after 2 gives 3; 0 removes it (with one line of that item, no size or toppings are needed). After the customer said that is all, its answer carries the read-back | The item, size or a topping is not in the catalogue, a size is missing, the quantity or toppings are over the limit, or a removal could mean two lines |
+| `read_back` | `ordering` | Gives the exact order and total to say, and the question to ask: "Should I add it to your cart?" | The order is empty; something the customer asked for was refused since they last spoke; or the same item and size was set again with other toppings in a later turn, and the customer has not said whether they want both or changed one |
 | `submit_order` | `ordering` | Sends the order through the connector | The read-back was not heard in full, there was no clear yes after it, the order changed since, or it was already sent |
 | `end_call` | Job | Ends the call | The customer has not finished and no limit was reached |
 
@@ -79,7 +79,7 @@ Changing a size means setting the old size to 0 and the new size to the quantity
 | State | Moves on when |
 |---|---|
 | **Open** | The read-back is heard in full: *Read back* |
-| **Read back** | The customer says a clear yes and the order is sent: *Sending*. Any change: *Open* |
+| **Read back** | The customer says a clear yes to the cart question and the order is sent: *Sending*. Any change: *Open* |
 | **Sending** | The website answers `added`: *Added*. It answers `failed`: *Open*. No answer in 10 seconds: *Unknown* |
 | **Added** | Finished. Later changes are made in the website's cart |
 | **Unknown** | Finished. The agent says it could not confirm, and asks the customer to look at the cart before ordering again |
@@ -87,6 +87,7 @@ Changing a size means setting the old size to 0 and the new size to the quantity
 - `ConfirmedOrder` holds the order id and the items. `SubmitResult` is `added`, `failed` with a reason, or `unknown`.
 - The order id is created when sending starts. Trying the same unchanged order again after `failed` uses the same id; a changed order gets a new one.
 - One call makes at most one successful order.
+- The cart question is the agent's last question, about the cart alone ("Anything else before I add it to your cart?" is not). A yes counts only as its answer. A question or a change from the customer ends it, and the cart is asked again before a yes counts. A line that takes a yes back ("wait", "never mind") cancels it.
 - If the customer hangs up while the order is being sent, it is not taken back. The report records the website's answer, or `unknown`.
 
 ### Which capabilities, and when
@@ -161,6 +162,17 @@ Illustrative; the wording will vary.
 - **FR-016**: The agent MUST load only the capabilities listed in `vertical.yaml`, and refuse to start if one does not exist.
 - **FR-017**: Opening hours MUST be checked in code, in the shop's own time zone.
 - **FR-018**: The call report MUST record the final order, its state, the website's answer and any refused tool calls.
+- **FR-019** (added 2026-12-25, Saif's answer): An item marked as taking toppings MAY have extras from the catalogue's
+  `toppings`, each at one price per item, at most the package's `max_toppings` on one. Python MUST check each topping and
+  the limit, and price an item as its size plus its toppings. The same item and size with other toppings is another
+  line. Taking an ingredient off ("no onions") is not supported.
+- **FR-020** (added 2026-12-27, Saif's test on the demo page: the cart kept an earlier order and the new one was added
+  on top, while the agent read back only the new one): the demo page MUST let the customer remove a line and empty the
+  cart, in plain sight.
+- **FR-021** (the same): before the read-back, the agent MUST ask the page what is already in the cart (optional
+  `cartItems` in `TalkToOrder.start`, read by RPC). If something is, the read-back MUST say it, by name and quantity,
+  and that the new order is added to it. A page that does not say is not taken as an empty cart: nothing is said of
+  it. The agent does not change what is already in the cart.
 
 ### What the website receives (proposed)
 
@@ -168,13 +180,17 @@ Illustrative; the wording will vary.
 {
   "order_id": "a unique id for this order",
   "items": [
-    {"id": "chicken-tikka", "size": "medium", "quantity": 3},
-    {"id": "cola-500ml", "size": null, "quantity": 1}
+    {"id": "chicken-tikka", "size": "medium", "quantity": 3, "toppings": []},
+    {"id": "margherita", "size": "large", "quantity": 1, "toppings": ["extra-cheese"]},
+    {"id": "cola-500ml", "size": null, "quantity": 1, "toppings": []}
   ]
 }
 ```
 
 It answers `added`, or `failed` with a short reason.
+
+Before the read-back, the agent may ask what the cart already holds (FR-021): the page answers `{"items": [...]}` in
+the same item format, or `{"items": null}` when the site did not give `cartItems`.
 
 How a site adds the widget is in [widget.md](widget.md#adding-it-to-a-site).
 
@@ -197,9 +213,15 @@ These are stages 0 to 3 of the [widget roadmap](widget.md#roadmap), which also c
 
 ## Not in this demo
 
-Real payment or delivery, half-and-half pizzas, extra toppings, deals, special requests, Urdu, phone calls, several calls at once, other verticals, and a plugin system for loading capabilities.
+Real payment or delivery, half-and-half pizzas, taking ingredients off, deals, special requests, Urdu, phone calls, several calls at once, other verticals, and a plugin system for loading capabilities.
 
 ## Decisions for Awais
+
+Answered by Saif on 2026-12-25 (Awais may still change them): 1. keep both limits; 2. yes, extra toppings (FR-019);
+3. no audio, and what was said appears only in the server's logs; 4. none: the shop is made up, so the agent refers the
+customer to the restaurant; 5. the demo shop is open all day (`00:00` to `00:00`), so a demo works at any hour; the
+rule stays for real shops. Also: no side or drink is offered after the customer says that is everything; replies stay
+about a second slower so a call fits Gemini's free per-minute quota.
 
 1. Are the policies right, especially the 20-item limit and the 5-minute call limit?
 2. Should the demo support extra toppings? It is left out because it makes the menu and checks more complex.
