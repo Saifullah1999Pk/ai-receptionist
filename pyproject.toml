@@ -1,7 +1,7 @@
 [project]
 name = "order-agent"
 version = "0.1.0"
-description = "Pipecat voice agent that phones a restaurant to place an order"
+description = "An AI receptionist: voice ordering and help lines, by phone or a website widget"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "pipecat-ai[google,openai,webrtc,runner,silero,whisper,kokoro,cli]==1.17.0",
