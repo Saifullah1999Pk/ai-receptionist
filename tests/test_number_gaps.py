@@ -114,3 +114,31 @@ def test_hundred_percent_is_a_clear_yes(line):
 @pytest.mark.parametrize("line", ["Yes, a hundred.", "Yes, 100.", "No, a hundred percent wrong.", "Yes, 100% more."])
 def test_a_hundred_or_a_no_is_not(line):
     assert not is_clear_yes(line)
+
+
+# -- the review
+
+@pytest.mark.parametrize("line, minutes", [
+    ("by nine thirty Rs 150 delivery fee", 120), ("at nine thirty rs 150 delivery", 120), ("by nine thirty pkr 150", 120),
+    ("at nine o five rs 2250", 95),
+])
+def test_a_time_before_the_next_amount_is_still_a_time(brief, line, minutes):
+    s = _ready(brief, line)
+    assert "has not said" not in s.confirm_order(D("1950"), minutes).message
+
+
+@pytest.mark.parametrize("text, readings", [
+    ("Prices 20,50,100.", {20, 50100, 2050100}), ("Raita 50,70,120", {50, 70120, 5070120}),
+])
+def test_pakistani_grouping_adds_a_reading_and_keeps_the_old_ones(text, readings):
+    assert {D(n) for n in readings} <= amounts_in(text)
+
+
+def test_a_list_of_minutes_after_the_comma_keeps_no_fee():
+    assert none_said_in("No delivery fee, 5,10,15 minutes") == {"delivery fee"}
+
+
+def test_a_total_after_the_comma_makes_the_agent_ask():
+    """FR-003: "No tax, that's 1950." may be the total or the tax: tax is not recorded as 0."""
+    assert "tax" not in none_said_in("No tax, that's 1950.")
+

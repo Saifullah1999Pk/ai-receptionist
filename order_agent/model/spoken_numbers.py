@@ -29,6 +29,11 @@ _DIGITS = re.compile(
     r"(?:\s*(" + "|".join(sorted(_MULTIPLIERS, key=len, reverse=True)) + r")\b)?",
     re.IGNORECASE,
 )
+_DIGITS_WESTERN = re.compile(  # the readings before spec 020, kept beside the Pakistani grouping ("20,50,100" a list)
+    r"(?<!\d)(?<!\d\.)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?"  # 2,700 / 2700 / 2.7
+    r"(?:\s*(" + "|".join(sorted(_MULTIPLIERS, key=len, reverse=True)) + r")\b)?",
+    re.IGNORECASE,
+)
 _WORD = re.compile(r"[a-z]+|[,.;!?]")  # a full stop ends a number said in words; a comma does not (see _from_words)
 
 
@@ -38,7 +43,8 @@ def _clean(value: Decimal) -> Decimal:
 
 def _from_digits(text: str) -> set[Decimal]:
     found = set()
-    for whole, frac, mult in _DIGITS.findall(text):
+    # Pakistani grouping adds a reading; the western one stays ("20,50,100" may be a list): every reading counts
+    for whole, frac, mult in [*_DIGITS.findall(text), *_DIGITS_WESTERN.findall(text)]:
         value = Decimal(whole.replace(",", "") + (f".{frac}" if frac else ""))
         if mult:
             value *= _MULTIPLIERS[mult.lower()]

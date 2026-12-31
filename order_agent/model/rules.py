@@ -143,7 +143,7 @@ _CLOCK_MINUTE_WORDS = (r"(?:(?:twenty|thirty|forty|fifty)(?:[\s-]+" + _ONES + r"
 _CLOCK = re.compile(
     r"\b(?:by|at|around|before|until)\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
     # not a price said after "at" ("at nine fifty rupees extra": spec 020)
-    r"(?![\s-]+" + _CLOCK_MINUTE_WORDS + r"\s*(?:rupees?|rupay|rupaye|rs|pkr)\b)"
+    r"(?![\s-]+" + _CLOCK_MINUTE_WORDS + r"\s*(?:rupees?|rupay|rupaye|rs|pkr)\b(?!\.?\s*\d))"  # "rs 150" after it: a time
     r"(?:[:.](\d\d)|[\s-]+(" + _CLOCK_MINUTE_WORDS + r")\b)?\s*(a\.?m\.?|p\.?m\.?|o'?clock)?",
     re.I,
 )
@@ -166,7 +166,8 @@ _AMOUNT_ONLY = re.compile(
     r"\s*(?:(?:it['’]?s|it|is|that['’]?s|that|just|rs|pkr|rupees?|rupay|rupaye|only|sir|ji|jee|bhai|hai|/-|\d+(?:\.\d+)?|a|and|"
     + "|".join(sorted(NUMBER_WORDS, key=len, reverse=True)) + r")(?:[\s-]+|$|(?=/-)))+\s*", re.I)
 _RS_DOT = re.compile(r"\b(?:rs|pkr)\.?\s*(?=\d)", re.I)  # "Rs. 150", "Rs.150": the point is not a full stop
-_AMOUNT_GLUE = re.compile(r"(?<=\d),(?=\d\d,|\d{3}\b)")  # "1,000", "1,50,000": the comma is inside the number
+# "1,000", "1,50,000": the comma is inside the number; "5,10,15" is a list (the review)
+_AMOUNT_GLUE = re.compile(r"(?<![\d,])(?:\d{1,2}(?:,\d\d)+,\d{3}|\d{1,3}(?:,\d{3})+)(?![\d,])")
 # Where the clause after a comma ends: punctuation, or a new "no ..." when the punctuation was lost ("No delivery
 # charges, 150 no tax no minimum": the 150 is the delivery charge's; spec 020)
 _CLAUSE_END = re.compile(r"[.?!,;]|\bno\b|\bnot\b", re.I)
@@ -191,7 +192,7 @@ def _none_stands(said: str, rest: str) -> bool:
     # what follows it, up to the next punctuation, is this one's ("No, delivery charges, 150."). An amount followed by
     # a word that is not part of it ("No tax, 150 delivery.", "No minimum, 2250 total.", "45 minutes") is not.
     if comma := re.match(r"\s*,", rest):
-        after = _AMOUNT_GLUE.sub("", rest[comma.end():])  # "1,000": one amount
+        after = _AMOUNT_GLUE.sub(lambda m: m.group(0).replace(",", ""), rest[comma.end():])  # "1,000": one amount
         clause = _CLAUSE_END.split(after, maxsplit=1)[0]
         if _AMOUNT_ONLY.fullmatch(clause) and {a for a in amounts_in(clause) if a >= 10}:
             return False
