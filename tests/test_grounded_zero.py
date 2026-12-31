@@ -181,6 +181,11 @@ def test_a_plain_no_fee_is_still_no_fee(line, none):
     ("No, delivery charges, 150 rupees.", "delivery fee"), ("No, delivery charges, 150, total 2250.", "delivery fee"),
     ("No, tax, 250.", "tax"), ("No, tax, two fifty.", "tax"),
     ("No, minimum order, 1000.", "minimum order"), ("No, minimum order, one thousand.", "minimum order"),
+    # written as recognisers write amounts (the review)
+    ("No, delivery charges, Rs. 150.", "delivery fee"), ("No, delivery charges, Rs.150/-", "delivery fee"),
+    ("No, minimum order, 1,000.", "minimum order"), ("No, delivery charges, one-fifty.", "delivery fee"),
+    ("No, delivery charges, 150 rupay.", "delivery fee"), ("No, delivery charges, 150 only sir.", "delivery fee"),
+    ("No, delivery charges, a hundred and fifty.", "delivery fee"),
 ])
 def test_an_amount_right_after_the_comma_is_that_fee(line, what):
     assert what not in none_said_in(line)
@@ -192,6 +197,11 @@ def test_an_amount_right_after_the_comma_is_that_fee(line, what):
     ("No delivery fee, minimum order 1000.", {"delivery fee"}),
     ("No delivery fee, two biryani.", {"delivery fee"}),
     ("No delivery fee, 150 for the tax.", {"delivery fee"}),  # more than an amount after the comma: today's reading
+    # the amount after the comma names the next fee or a total (the review): the first is still none
+    ("No tax, 150 delivery.", {"tax"}), ("No tax, 150 delivery charges.", {"tax"}), ("No tax, 1000 minimum.", {"tax"}),
+    ("No tax, 2250 total.", {"tax"}), ("No minimum, 2250 total.", {"minimum order"}),
+    ("No delivery fee, 150 total 2250.", {"delivery fee"}), ("No delivery fee, 2250 and 45 minutes.", {"delivery fee"}),
+    ("No tax, 1500 no minimum.", {"tax", "minimum order"}),
 ])
 def test_what_follows_the_comma_otherwise_keeps_its_reading(line, none):
     assert none_said_in(line) == none

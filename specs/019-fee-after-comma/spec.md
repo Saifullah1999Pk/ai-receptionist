@@ -33,6 +33,12 @@ the delivery fee's, and the tax is none. Also: the script that makes test calls 
 - A quantity after the comma ("No delivery fee, two biryani."): small numbers do not cancel a "none", as today.
 - More words after the amount ("No, delivery charges, 150, total 2250."): the amount right after the comma is still the
   fee's.
+- An amount followed by a word that is not part of it ("No tax, 150 delivery.", "No minimum, 2250 total.", "45
+  minutes"): it belongs to that word, so the "none" before the comma stands (found by the review).
+- Written as recognisers write amounts: "Rs. 150", "Rs.150/-", "1,000", "one-fifty", "150 rupay", "150 only sir" are
+  amounts.
+- On the safe side (the agent asks again): a bare number after the comma that is not a fee ("No delivery fee, 45.", a
+  phone number) also cancels the "none". Still missed, as before: an amount with other words around it ("it's 150").
 
 ## Requirements
 
