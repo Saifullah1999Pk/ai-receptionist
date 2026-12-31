@@ -85,3 +85,11 @@ def test_a_test_needs_the_tools_and_arguments_it_checks():
     ]}
     assert missing_for(test, tools) == ["set_fees has no argument tax_pkr", "the agent has no tool named end_call"]
     assert missing_for({"expect": [{"check": "not_said", "pattern": "x"}]}, {}) == []
+
+
+@pytest.mark.parametrize("mode", ["audio_then_agent", "barge_in"])
+def test_every_test_that_plays_a_clip_is_left_out(tmp_path, mode):
+    """Spec 017: voiceregress 0.24 has two more modes with a clip; one approved without its clip could never run."""
+    (tmp_path / "clip.yaml").write_text(AUDIO.replace("mode: audio", f"mode: {mode}"), encoding="utf-8")
+    (tmp_path / "ok.yaml").write_text(APPROVED, encoding="utf-8")
+    assert [p.name for p in voice_ci.approved_tests(tmp_path)] == ["ok.yaml"]

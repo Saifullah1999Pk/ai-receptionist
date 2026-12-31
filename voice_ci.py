@@ -1,8 +1,8 @@
 """CI's voice job (spec 016): replay the approved voiceregress tests in voice-tests/ (order_agent/evaltools/voice_ci.py).
 
-    uv run --with "voiceregress @ git+https://github.com/Saifullah1999Pk/voiceregress@f2d63c2c3875d03952fdb87833d0d579b3fa3e90" python voice_ci.py
+    uv run --with "voiceregress @ git+https://github.com/Saifullah1999Pk/voiceregress@d390a55af1a12046d1a3282a2117c61441c30e38" python voice_ci.py
 
-(v0.1.0, pinned by its commit: .github/workflows/ci.yml)
+(v0.24.0, pinned by its commit: .github/workflows/ci.yml)
 """
 
 from __future__ import annotations
