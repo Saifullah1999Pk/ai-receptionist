@@ -64,3 +64,24 @@ def test_it_refuses_to_run_against_the_real_agent(monkeypatch, capsys):
     monkeypatch.delenv("ORDER_AGENT_LIVEKIT_NAME", raising=False)
     assert vc.main([]) == 2
     assert "order-agent-test" in capsys.readouterr().out
+
+
+# Spec 019: a fixed "23:59" was refused as too soon after about 23:15.
+def test_the_delivery_time_asked_for_is_two_hours_away_even_past_midnight():
+    from datetime import datetime
+
+    assert vc.deliver_by(datetime(2026, 12, 31, 23, 44)) == "01:44"
+    assert vc.deliver_by(datetime(2026, 12, 31, 18, 0)) == "20:00"
+
+
+def test_the_web_app_takes_that_time_late_in_the_evening():
+    """The join request's own check (menu_request, as the LiveKit job's parse_request uses it) at 23:44."""
+    from datetime import datetime
+    from pathlib import Path
+
+    from order_agent.heads.voice.call_request import menu_request
+
+    now = datetime(2026, 12, 31, 23, 44)
+    goal = {"what": "Dinner for 2, something spicy", "budget_pkr": 3000, "avoid": ["beef"], "deliver_by": vc.deliver_by(now)}
+    menu_request({"restaurant_id": vc.RESTAURANT, "goal": goal}, Path(vc.__file__).parent / "restaurants", now=now)
+

@@ -28,10 +28,12 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Awaitable, Callable
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from order_agent.config import load_settings
+from order_agent.heads.shared.call_request import karachi_now
 
 RESTAURANT = "bundu_khan"
 VOICE = "am_michael"  # not the agent's
@@ -86,6 +88,12 @@ class Turns:
 
     async def finished(self, timeout: float) -> bool:
         return await self._until(lambda: self.spoke and self.state == "listening", timeout)
+
+
+def deliver_by(now: datetime) -> str:
+    """The delivery time to ask for: two hours after ``now`` (Karachi time, as the web app judges "too soon"), past
+    midnight if need be. A fixed "23:59" was refused after about 23:15 (spec 019)."""
+    return (now + timedelta(hours=2)).strftime("%H:%M")
 
 
 def break_recorder(folder: Path) -> None:
@@ -168,7 +176,7 @@ async def call(app: str, record_root: Path, broken: bool, say: Callable[[str], N
     if job is None:
         say(f"the web app at {app} offers no job for {RESTAURANT} ({status})")
         return 2, None
-    fields = {**job["defaults"][RESTAURANT], "deliver_by": "23:59"}
+    fields = {**job["defaults"][RESTAURANT], "deliver_by": deliver_by(karachi_now())}
     status, joined = request("POST", "/api/livekit/join", {"job_id": job["job_id"], "choice_id": RESTAURANT,
                                                            "fields": fields})
     if status != 200:

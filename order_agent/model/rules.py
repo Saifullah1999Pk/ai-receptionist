@@ -158,6 +158,10 @@ _NONE_TIME = re.compile(r"(?:minutes?|mins?|hours?|hrs?)", re.I)
 _NONE_LEAD = re.compile(r"^\s*(?:order|amount|charges?|fees?)\b", re.I)  # "no minimum order ...", "no delivery charges ..."
 _NONE_LINK = re.compile(r"^\s*(?:is|was|of|are|=|:|will\s+be|would\s+be|comes?\s+to|costs?)\b|^\s*[=:]", re.I)
 _NONE_CANCEL = re.compile(r"\b(?:included|including|extra|plus|applies|apply|charged|added|but|percent)\b|%", re.I)
+# A clause that is only an amount ("150", "150 rupees", "Rs 150 only", "one hundred and fifty") (spec 019)
+_AMOUNT_ONLY = re.compile(
+    r"\s*(?:(?:rs\.?|pkr|rupees?|only|/-|\d[\d,]*(?:\.\d+)?|a|and|" + "|".join(sorted(NUMBER_WORDS, key=len, reverse=True))
+    + r")(?:\s+|$|(?=/-)))+\s*", re.I)
 _NUMBER_TAIL = re.compile(
     r"(?:[\s,-]*(?:rs\.?|\d[\d,]*(?:\.\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen"
     r"|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety"
@@ -175,6 +179,15 @@ def _none_stands(said: str, rest: str) -> bool:
     if _NONE_CANCEL.search(said):
         return False
     rest = _NONE_LEAD.sub("", rest)
+    # Spec 019: the comma is a cut ("No tax, delivery fee 150": the 150 is the fee's), but an amount that is all of
+    # what follows it, up to the next cut, is this one's ("No, delivery charges, 150."), unless it is a time.
+    if comma := re.match(r"\s*,", rest):
+        after = rest[comma.end():]
+        stop = _NONE_CUT.search(after)
+        clause = after[: stop.start()] if stop else after
+        if (_AMOUNT_ONLY.fullmatch(clause) and {a for a in amounts_in(clause) if a >= 10}
+                and not (stop and _NONE_TIME.fullmatch(stop.group(0)))):
+            return False
     cut = _NONE_CUT.search(rest)
     sentence = _NEW_SENTENCE.search(rest)
     if sentence and (cut is None or sentence.start() < cut.start()):

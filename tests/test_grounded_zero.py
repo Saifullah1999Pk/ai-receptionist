@@ -173,3 +173,32 @@ def test_an_amount_said_in_words_before_the_minimum_is_not_no_minimum(s, line):
 ])
 def test_a_plain_no_fee_is_still_no_fee(line, none):
     assert none_said_in(line) == none
+
+
+# Spec 019: the comma after "no ... fee" ended the check before the amount ("No, delivery charges, 150." was no fee).
+@pytest.mark.parametrize("line, what", [
+    ("No, delivery charges, 150.", "delivery fee"), ("No, delivery charges, one fifty.", "delivery fee"),
+    ("No, delivery charges, 150 rupees.", "delivery fee"), ("No, delivery charges, 150, total 2250.", "delivery fee"),
+    ("No, tax, 250.", "tax"), ("No, tax, two fifty.", "tax"),
+    ("No, minimum order, 1000.", "minimum order"), ("No, minimum order, one thousand.", "minimum order"),
+])
+def test_an_amount_right_after_the_comma_is_that_fee(line, what):
+    assert what not in none_said_in(line)
+
+
+@pytest.mark.parametrize("line, none", [
+    ("No delivery fee, 45 minutes.", {"delivery fee"}), ("No delivery fee, forty five minutes.", {"delivery fee"}),
+    ("No tax, delivery fee 150.", {"tax"}), ("No tax, delivery fee one fifty.", {"tax"}),
+    ("No delivery fee, minimum order 1000.", {"delivery fee"}),
+    ("No delivery fee, two biryani.", {"delivery fee"}),
+    ("No delivery fee, 150 for the tax.", {"delivery fee"}),  # more than an amount after the comma: today's reading
+])
+def test_what_follows_the_comma_otherwise_keeps_its_reading(line, none):
+    assert none_said_in(line) == none
+
+
+def test_the_fee_said_after_the_comma_is_recorded(s):
+    s.hear("No, delivery charges, 150.")
+    assert not s.set_fees(D("0"), None).ok
+    assert s.set_fees(D("150"), None).ok
+
