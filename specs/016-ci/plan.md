@@ -2,7 +2,7 @@
 
 **Architecture:** one GitHub Actions workflow, `.github/workflows/ci.yml`, with two jobs on every push and pull request.
 `unit` runs the unit tests (`uv sync --locked`, `uv run pytest`), no secrets. `voice` gets the Gemini key from the
-repository secret `GOOGLE_API_KEY` and runs `voice_ci.py` with a pinned voiceregress (`v0.1.0` from GitHub, installed
+repository secret `GOOGLE_API_KEY` and runs `voice_ci.py` with a pinned voiceregress (`v0.1.0` from GitHub, `v0.24.0` since spec 017, installed
 only for that step with `uv run --with`). `voice_ci.py` is a thin script; the decision lives in
 `order_agent/evaltools/voice_ci.py`, plain Python with no voiceregress import, so it is unit-tested offline.
 **Spec:** `specs/016-ci/spec.md`. **Constitution check:** passes. III: the decision is test-first and offline. IV: an

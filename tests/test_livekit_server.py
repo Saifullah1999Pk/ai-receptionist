@@ -258,6 +258,16 @@ def test_the_agent_registers_under_the_name_in_the_settings():
     assert built._agent_name == "order-agent-test"
 
 
+def test_prewarm_warms_the_resampler_before_the_models_load(monkeypatch):
+    """Spec 017: with calls recorded, voiceregress's warm-up runs before any audio stream can exist."""
+    loads = []
+    monkeypatch.setattr(server, "load_settings", lambda: Settings(turn="vad"))
+    monkeypatch.setattr(server, "warm_up_for_recording", lambda proc, settings: loads.append("warm up"))
+    monkeypatch.setattr(server, "load_speech_models", lambda s: loads.append("speech") or "models")
+    server.prewarm(SimpleNamespace(userdata={}))
+    assert loads == ["warm up", "speech"]
+
+
 def test_prewarm_skips_the_turn_detector_with_vad_turns(monkeypatch):
     loads = []
     monkeypatch.setattr(server, "load_settings", lambda: Settings(turn="vad"))

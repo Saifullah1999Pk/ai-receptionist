@@ -26,6 +26,24 @@ def _record() -> Any:
     return record
 
 
+def _warm_up() -> Any:
+    from voiceregress.adapters.livekit.recorder import warm_up
+
+    return warm_up
+
+
+def warm_up_for_recording(proc: Any, settings: Settings) -> None:
+    """Before anything else in a worker process that records calls (spec 017): LiveKit's resampler sets up a shared
+    table on first use with no lock, and two audio streams starting together as a call begins can abort the process.
+    voiceregress's warm-up (0.16 and later) sets it up now. Never worth a process: a missing or failing one is logged."""
+    if settings.record_calls is None:
+        return
+    try:
+        _warm_up()(proc)
+    except Exception as exc:  # an ImportError included: voiceregress is not a dependency
+        logger.warning(f"No voiceregress warm-up for this process: {type(exc).__name__}: {exc}")
+
+
 @functools.cache
 def _version() -> str | None:
     try:
