@@ -48,3 +48,20 @@ Both wrong ones are fixed, each with tests in words and figures (`tests/test_gro
 An audio test judges the recogniser's own text, before the agent's `as_rupees` (which would read "$1.50" as 150): the
 replays before the change are not counted as the bug; the calls are its evidence. The replays after it are SC-001 and
 SC-002 (measured again after the change, below).
+
+## After the change (2027-01-01, this branch)
+
+**Replays (T004):** "one fifty" 5/5 and "six hundred and fifty" 5/5 pass on `deepgram/nova-3` with the branch's
+recogniser (SC-001, SC-002 met).
+
+**The two scripted calls again (T005):** every amount was written in words ("fourteen fifty", "six hundred and fifty",
+"one hundred and fifty", "two thousand six hundred and twenty", "forty five minutes"). No tool result refused a price
+said in words as not said (SC-003 met): call A recorded the fees and the minimum the first time; call B recorded "one
+fifty" the first time. Neither call ended with an order, for reasons outside this spec:
+
+- Call A: Gemini sent `plan_order` with the price under `unit_pkr`, not the tool's `unit_price_pkr` (the same model
+  used the right name in the calls before), so the plan had no prices and was refused; the restaurant's script then
+  said goodbye. With the right name, the same lines in words ground the plan: `tests/test_prices_in_words.py`.
+- Call B: the terse restaurant never says the dishes' prices; the agent's guesses (1200, 1110) were rightly refused.
+  voiceregress's `fees-first` rule flagged three `plan_order` attempts before the fees, each refused by the agent's
+  code (the model's order of steps, as before the change).

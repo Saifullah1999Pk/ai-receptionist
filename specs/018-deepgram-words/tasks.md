@@ -21,9 +21,9 @@ Each task: write the tests, see them fail, write the code, see everything pass, 
 
 **Independent test**: the two audio tests pass 5 of 5 on this branch; the two scripted calls accept every price.
 
-- [ ] T004 [US2] Scratch project (outside the repository): the two audio tests replayed with this branch's recogniser,
+- [x] T004 [US2] Scratch project (outside the repository): the two audio tests replayed with this branch's recogniser,
   `--repeat 5` (SC-001, SC-002); the results in `specs/018-deepgram-words/research.md`.
-- [ ] T005 [US2] The two scripted calls again with this branch (test agent `order-agent-test`): no "has not said" refusal of a price said in
+- [x] T005 [US2] The two scripted calls again with this branch (test agent `order-agent-test`): no "has not said" refusal of a price said in
   words (SC-003); the result in `specs/018-deepgram-words/research.md`.
 
 ## Phase 3: Polish
