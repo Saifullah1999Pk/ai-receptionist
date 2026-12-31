@@ -192,10 +192,13 @@ def _none_stands(said: str, rest: str) -> bool:
     # what follows it, up to the next punctuation, is this one's ("No, delivery charges, 150."). An amount followed by
     # a word that is not part of it ("No tax, 150 delivery.", "No minimum, 2250 total.", "45 minutes") is not.
     if comma := re.match(r"\s*,", rest):
-        after = _AMOUNT_GLUE.sub(lambda m: m.group(0).replace(",", ""), rest[comma.end():])  # "1,000": one amount
-        clause = _CLAUSE_END.split(after, maxsplit=1)[0]
-        if _AMOUNT_ONLY.fullmatch(clause) and {a for a in amounts_in(clause) if a >= 10}:
-            return False
+        after = rest[comma.end():]
+        joined = _AMOUNT_GLUE.sub(lambda m: m.group(0).replace(",", ""), after)  # "1,000": one amount
+        # Either reading that is an amount cancels it: joining "20,50,100" never makes a "none" stand (the review)
+        for text in {joined, after}:
+            clause = _CLAUSE_END.split(text, maxsplit=1)[0]
+            if _AMOUNT_ONLY.fullmatch(clause) and {a for a in amounts_in(clause) if a >= 10}:
+                return False
     cut = _NONE_CUT.search(rest)
     sentence = _NEW_SENTENCE.search(rest)
     if sentence and (cut is None or sentence.start() < cut.start()):

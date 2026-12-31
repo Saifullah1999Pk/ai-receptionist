@@ -142,3 +142,8 @@ def test_a_total_after_the_comma_makes_the_agent_ask():
     """FR-003: "No tax, that's 1950." may be the total or the tax: tax is not recorded as 0."""
     assert "tax" not in none_said_in("No tax, that's 1950.")
 
+
+def test_joining_a_grouped_number_never_makes_a_none_stand_that_did_not():
+    """The second review: either reading of the clause (joined or split at its commas) that is an amount cancels it."""
+    assert "delivery fee" not in none_said_in("No delivery fee, 20,50,100 minutes")
+
