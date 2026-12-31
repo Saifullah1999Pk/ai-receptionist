@@ -34,6 +34,7 @@ from loguru import logger
 
 from order_agent.config import Settings, load_settings
 from order_agent.controller.session import CallSession
+from order_agent.heads.livekit.call_recorder import warm_up_for_recording
 from order_agent.heads.livekit.callbacks import WebAppCallbacks
 from order_agent.heads.livekit.cart import connector_view
 from order_agent.heads.livekit.live_session import MODELS_KEY, start_live_session
@@ -428,6 +429,7 @@ def _call_server() -> CallServer:
 def prewarm(proc: Any) -> None:
     hide_callers()
     settings = load_settings()
+    warm_up_for_recording(proc, settings)  # before any audio stream exists (spec 017)
     proc.userdata[MODELS_KEY] = load_speech_models(settings)  # Whisper, Kokoro, Silero VAD
     if settings.turn == "v1-mini":
         preload_turn_detector()

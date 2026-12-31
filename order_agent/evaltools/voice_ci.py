@@ -28,7 +28,8 @@ class Outcome:
 
 
 def approved_tests(folder: Path) -> list[Path]:
-    """Test files with an approval, transcript tests only. A file that cannot be read is kept: voiceregress says why."""
+    """Test files with an approval, transcript tests only: a test with a clip (audio, audio_then_agent, barge_in) has
+    it outside the repository. A file that cannot be read is kept: voiceregress says why."""
     found = []
     for path in sorted(p for p in folder.glob("*") if p.suffix in (".yaml", ".yml")) if folder.is_dir() else []:
         try:
@@ -36,7 +37,7 @@ def approved_tests(folder: Path) -> list[Path]:
         except (yaml.YAMLError, UnicodeDecodeError):
             found.append(path)
             continue
-        if isinstance(data, dict) and data.get("approval") and data.get("mode") != "audio":
+        if isinstance(data, dict) and data.get("approval") and data.get("mode", "transcript") == "transcript":
             found.append(path)
     return found
 

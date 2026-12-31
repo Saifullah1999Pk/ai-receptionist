@@ -3,6 +3,7 @@
 version: 1
 target: order_agent.heads.livekit.replay_target:build
 redact:
+  region: PK                 # Pakistani numbers in all their writings (voiceregress 0.3 and later)
   patterns:
     address: ['House 12\b[^.?!]*?(Islamabad|F-7/2)']
 rules:
