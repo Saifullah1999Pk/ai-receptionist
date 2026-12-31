@@ -46,7 +46,8 @@ def test_the_recogniser_is_the_calls_own_without_the_whisper_fallback(monkeypatc
     assert isinstance(recogniser, inference.STT)
     assert recogniser.model == "deepgram/nova-3"
     options = recogniser._opts.extra_kwargs
-    assert options["smart_format"] and options["numerals"] and "chicken karahi" in options["keyterm"]
+    assert options["smart_format"] is False and options["numerals"] is False and options["punctuate"] is True
+    assert "chicken karahi" in options["keyterm"]  # the call's own recogniser (spec 018 FR-003)
 
 
 def test_with_local_speech_the_recogniser_is_whisper(monkeypatch):

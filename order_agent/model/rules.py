@@ -69,7 +69,12 @@ END_MISMATCH = f'say exactly "{MISMATCH_GOODBYE}" and call end_call with outcome
 # Spec 005 follow-up: a fee, tax or minimum of 0 must be one the restaurant said is none (run 20261130-121742,
 # where the bot recorded "no minimum" after the restaurant ignored the question). "Including delivery" is not
 # "no delivery fee". "No problem, ..." is not a "no".
-_NO = r"\bno\b(?!\s+problem)[^.?!\d]{0,30}"
+# An amount between the "no" and the fee, in figures or in words ("No, one fifty delivery fee": spec 018, Deepgram
+# writes the words as said), is the fee, not "no fee".
+_NUMBER_WORD = (r"\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen"
+                r"|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred"
+                r"|thousand|lakhs?|lacs?)\b")
+_NO = r"\bno\b(?!\s+problem)(?:(?!" + _NUMBER_WORD + r")[^.?!\d]){0,30}"
 _AFTER = r"(?![^.?!,;]{0,14}\d)"  # "No, the delivery fee is Rs 150" is not "no delivery fee" (an amount follows)
 _IS_ZERO = r"\s+(?:is|of)\s+(?:rs\.?\s*)?(?:zero|0|nil|nothing)\b"  # "the minimum order is zero" (replay 20261130-122949)
 # Roman Urdu, as staff in Pakistan often say it (2026-12-04): "tax nahi hai", "koi minimum order nahi hai".
@@ -181,8 +186,13 @@ def none_said_in(text: str) -> set[str]:
 _FILLERS = re.compile(r"^\s*(?:(?:um+|uh+|er+|ah+|hmm+|well|so)\b[\s,.!]*)+", re.I)  # "Um, no." (noise replay)
 
 
-# "no. 45 minutes.": a delivery time after the "no" does not change what it answers (scored run 8 terse_staff)
-_TIME_TAIL = re.compile(r"[\s.,!]+(?:about\s+)?\d+(?:\s*(?:-|to)\s*\d+)?\s*(?:minutes?|mins?)[\s.!]*$", re.I)
+# "no. 45 minutes.": a delivery time after the "no" does not change what it answers (scored run 8 terse_staff); in
+# words too ("No. Forty five minutes."), as Deepgram writes it since spec 018
+_ONES = r"(?:one|two|three|four|five|six|seven|eight|nine)"
+_MINUTES = (r"(?:\d+|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[\s-]+" + _ONES + r")?"
+            r"|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|" + _ONES + r")")
+_TIME_TAIL = re.compile(
+    r"[\s.,!]+(?:about\s+)?" + _MINUTES + r"(?:\s*(?:-|to)\s*" + _MINUTES + r")?\s*(?:minutes?|mins?)[\s.!]*$", re.I)
 
 
 def _bare_no(text: str) -> bool:
