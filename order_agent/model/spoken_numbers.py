@@ -25,7 +25,7 @@ _MULTIPLIERS = {"k": 1000, "hundred": 100, **_LARGE}
 NUMBER_WORDS = frozenset(_UNITS) | frozenset(_TENS) | frozenset(_LARGE) | {"hundred"}
 
 _DIGITS = re.compile(
-    r"(?<!\d)(?<!\d\.)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?"  # 2,700 / 2700 / 2.7
+    r"(?<!\d)(?<!\d\.)(\d{1,2}(?:,\d\d)+,\d{3}(?!\d)|\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?"  # 1,50,000 (a lakh, as Pakistan groups it: spec 020) / 2,700 / 2700 / 2.7
     r"(?:\s*(" + "|".join(sorted(_MULTIPLIERS, key=len, reverse=True)) + r")\b)?",
     re.IGNORECASE,
 )
@@ -131,6 +131,28 @@ def _from_words(text: str) -> set[Decimal]:
     return found
 
 
+_SMALL = "|".join(sorted({*_UNITS, *_TENS}, key=len, reverse=True))
+# "one and a half thousand", "two and a half lakh", "2 and a half thousand" (spec 020); "one and a half" alone is not
+# an amount of its own (a quantity or "an hour and a half")
+_HALF = re.compile(
+    r"\b(\d+|(?:" + "|".join(_TENS) + r")[\s-]+(?:" + "|".join(_UNITS) + r")|" + _SMALL + r")\s+and\s+a\s+half\s+("
+    + "|".join(sorted(_MULTIPLIERS, key=len, reverse=True)) + r")\b",
+    re.IGNORECASE,
+)
+
+
+def _halves(text: str) -> set[Decimal]:
+    found = set()
+    for count, mult in _HALF.findall(text):
+        if count.isdigit():
+            n = Decimal(count)
+        else:
+            parts = re.split(r"[\s-]+", count.lower())
+            n = Decimal(sum(_UNITS.get(w, 0) + _TENS.get(w, 0) for w in parts))
+        found.add(_clean((n + Decimal("0.5")) * _MULTIPLIERS[mult.lower()]))
+    return found
+
+
 def amounts_in(text: str) -> set[Decimal]:
     """Every amount the text could mean, as Decimals."""
-    return _from_digits(text) | _from_words(text)
+    return _from_digits(text) | _from_words(text) | _halves(text)

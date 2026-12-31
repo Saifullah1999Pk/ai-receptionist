@@ -110,7 +110,8 @@ _NUMBER_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six",
 # "one chicken biryani is 900"; not in "two biryani and one raita, total 1950", nor the start of an amount said in words
 # ("one thousand nine hundred and fifty", "one fifty": spec 018)
 _ONE = re.compile(r"\bone\b(?![\s-]+(?:hundred|thousand|lakhs?|lacs?|crores?|million|twenty|thirty|forty|fifty|sixty"
-                  r"|seventy|eighty|ninety)\b)", re.I)
+                  r"|seventy|eighty|ninety|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen"
+                  r"|nineteen|and\s+a\s+half)\b)", re.I)  # "one fifteen" (115), "one and a half thousand": spec 020
 _TOTAL_TALK = re.compile(r"\b(?:total\w*|subtotal|order|comes?\s+to|altogether|all\s+together|in\s+all|both|everything|bill)\b", re.I)
 
 
@@ -141,6 +142,8 @@ _CLOCK_MINUTE_WORDS = (r"(?:(?:twenty|thirty|forty|fifty)(?:[\s-]+" + _ONES + r"
                        + r"|(?:oh|o)\s+" + _ONES + r")")
 _CLOCK = re.compile(
     r"\b(?:by|at|around|before|until)\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
+    # not a price said after "at" ("at nine fifty rupees extra": spec 020)
+    r"(?![\s-]+" + _CLOCK_MINUTE_WORDS + r"\s*(?:rupees?|rupay|rupaye|rs|pkr)\b)"
     r"(?:[:.](\d\d)|[\s-]+(" + _CLOCK_MINUTE_WORDS + r")\b)?\s*(a\.?m\.?|p\.?m\.?|o'?clock)?",
     re.I,
 )
@@ -160,10 +163,13 @@ _NONE_LINK = re.compile(r"^\s*(?:is|was|of|are|=|:|will\s+be|would\s+be|comes?\s
 _NONE_CANCEL = re.compile(r"\b(?:included|including|extra|plus|applies|apply|charged|added|but|percent)\b|%", re.I)
 # A clause that is only an amount ("150", "150 rupees", "Rs 150 only", "one-fifty", "150 rupay sir") (spec 019)
 _AMOUNT_ONLY = re.compile(
-    r"\s*(?:(?:rs|pkr|rupees?|rupay|rupaye|only|sir|ji|jee|bhai|hai|/-|\d+(?:\.\d+)?|a|and|"
+    r"\s*(?:(?:it['’]?s|it|is|that['’]?s|that|just|rs|pkr|rupees?|rupay|rupaye|only|sir|ji|jee|bhai|hai|/-|\d+(?:\.\d+)?|a|and|"
     + "|".join(sorted(NUMBER_WORDS, key=len, reverse=True)) + r")(?:[\s-]+|$|(?=/-)))+\s*", re.I)
 _RS_DOT = re.compile(r"\b(?:rs|pkr)\.?\s*(?=\d)", re.I)  # "Rs. 150", "Rs.150": the point is not a full stop
-_AMOUNT_GLUE = re.compile(r"(?<=\d),(?=\d{3}\b)")  # "1,000": the comma is inside the number
+_AMOUNT_GLUE = re.compile(r"(?<=\d),(?=\d\d,|\d{3}\b)")  # "1,000", "1,50,000": the comma is inside the number
+# Where the clause after a comma ends: punctuation, or a new "no ..." when the punctuation was lost ("No delivery
+# charges, 150 no tax no minimum": the 150 is the delivery charge's; spec 020)
+_CLAUSE_END = re.compile(r"[.?!,;]|\bno\b|\bnot\b", re.I)
 _NUMBER_TAIL = re.compile(
     r"(?:[\s,-]*(?:rs\.?|\d[\d,]*(?:\.\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen"
     r"|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety"
@@ -186,7 +192,7 @@ def _none_stands(said: str, rest: str) -> bool:
     # a word that is not part of it ("No tax, 150 delivery.", "No minimum, 2250 total.", "45 minutes") is not.
     if comma := re.match(r"\s*,", rest):
         after = _AMOUNT_GLUE.sub("", rest[comma.end():])  # "1,000": one amount
-        clause = re.split(r"[.?!,;]", after, maxsplit=1)[0]
+        clause = _CLAUSE_END.split(after, maxsplit=1)[0]
         if _AMOUNT_ONLY.fullmatch(clause) and {a for a in amounts_in(clause) if a >= 10}:
             return False
     cut = _NONE_CUT.search(rest)
