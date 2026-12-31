@@ -82,7 +82,8 @@ def test_gateway_options_are_ones_the_gateway_accepts(brief):
     chain = build_stt(settings, FakeJob(), _models())
     extra = chain.gateway._opts.extra_kwargs
     assert set(extra) <= set(DeepgramOptions.__annotations__)
-    assert extra["smart_format"] is True and extra["numerals"] is True
+    # the words as said (spec 018): "one fifty" is 150 to the price checks, Deepgram's "1 50" is not
+    assert extra["smart_format"] is False and extra["numerals"] is False and extra["punctuate"] is True
     assert "keyterm" not in extra  # FakeJob has no hint: no key terms
 
 

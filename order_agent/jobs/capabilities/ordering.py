@@ -28,7 +28,7 @@ from order_agent.controller.tools import ToolOutcome
 from order_agent.controller.toolspecs import ToolSpec
 from order_agent.jobs.capabilities.base import ConfirmedOrder, OrderConnector, OrderLine, SubmitResult
 from order_agent.model.matching import normalise
-from order_agent.model.spoken_numbers import amounts_in
+from order_agent.model.spoken_numbers import NUMBER_WORDS, amounts_in
 from order_agent.model.vertical import Catalogue, Item, Limits, Topping
 
 SET_ITEM, READ_BACK, SUBMIT_ORDER = "set_item", "read_back", "submit_order"
@@ -88,7 +88,8 @@ _NOT_A_YES = frozenset({
     "and", "plus", "with", "too", "well", "let", "check", "second", "minute", "moment", "repeat", "again", "sorry",
     "pardon", "what", "how", "why", "which", "when", "where", "who", "total",
     "nah", "never", "stop", "forget", "wrong", "scratch", "undo",
-    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "dozen", "half"})
+    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "dozen", "half"}
+    | NUMBER_WORDS)  # a number in words changes the order as a figure does (spec 018: Deepgram writes the words)
 _PHRASES = ((re.compile(r"\badd (?:it|them|that|this|the order|my order|everything)\b"), "addit"),
             (re.compile(r"\bgo ahead(?: and)?\b"), "goahead"), (re.compile(r"\bof course\b"), "ofcourse"),
             (re.compile(r"\bwhy not\b"), "whynot"), (re.compile(r"\band (?:thank you|thanks)\b"), "thanks"))

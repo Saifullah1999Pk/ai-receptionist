@@ -14,7 +14,7 @@ from typing import Literal
 from order_agent.model.brief import OrderBrief, WantedLine
 from order_agent.model.matching import clauses, match_line, mentions_unavailable, normalise  # mentions_unavailable: re-exported
 from order_agent.model.planning import HeardMenu, PlanLine, is_hold, plan_refusal
-from order_agent.model.spoken_numbers import amounts_in
+from order_agent.model.spoken_numbers import NUMBER_WORDS, amounts_in
 
 
 @dataclass(frozen=True)
@@ -69,7 +69,10 @@ END_MISMATCH = f'say exactly "{MISMATCH_GOODBYE}" and call end_call with outcome
 # Spec 005 follow-up: a fee, tax or minimum of 0 must be one the restaurant said is none (run 20261130-121742,
 # where the bot recorded "no minimum" after the restaurant ignored the question). "Including delivery" is not
 # "no delivery fee". "No problem, ..." is not a "no".
-_NO = r"\bno\b(?!\s+problem)[^.?!\d]{0,30}"
+# An amount between the "no" and the fee, in figures or in words ("No, one fifty delivery fee": spec 018, Deepgram
+# writes the words as said), is the fee, not "no fee".
+_NUMBER_WORD = r"\b(?:" + "|".join(sorted(NUMBER_WORDS, key=len, reverse=True)) + r")\b"
+_NO = r"\bno\b(?!\s+problem)(?:(?!" + _NUMBER_WORD + r")[^.?!\d]){0,30}"
 _AFTER = r"(?![^.?!,;]{0,14}\d)"  # "No, the delivery fee is Rs 150" is not "no delivery fee" (an amount follows)
 _IS_ZERO = r"\s+(?:is|of)\s+(?:rs\.?\s*)?(?:zero|0|nil|nothing)\b"  # "the minimum order is zero" (replay 20261130-122949)
 # Roman Urdu, as staff in Pakistan often say it (2026-12-04): "tax nahi hai", "koi minimum order nahi hai".
@@ -104,7 +107,10 @@ _BARE_NO = re.compile(r"\s*(?:(?:ji|jee)\b[\s,]*)?(?:no|nope|none|nah|nahi|nahin
 # total ("your order ... will be Rs 1300", run 20261201-154107). A terse "1950." is neither (20261201-161714).
 _PER_ONE = re.compile(r"(?<![a-z])(?:each|per|apiece|a\s+piece)\b", re.I)  # also Whisper's "RS900EACH"
 _NUMBER_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten"}
-_ONE = re.compile(r"\bone\b", re.I)  # "one chicken biryani is 900"; not in "two biryani and one raita, total 1950"
+# "one chicken biryani is 900"; not in "two biryani and one raita, total 1950", nor the start of an amount said in words
+# ("one thousand nine hundred and fifty", "one fifty": spec 018)
+_ONE = re.compile(r"\bone\b(?![\s-]+(?:hundred|thousand|lakhs?|lacs?|crores?|million|twenty|thirty|forty|fifty|sixty"
+                  r"|seventy|eighty|ninety)\b)", re.I)
 _TOTAL_TALK = re.compile(r"\b(?:total\w*|subtotal|order|comes?\s+to|altogether|all\s+together|in\s+all|both|everything|bill)\b", re.I)
 
 
@@ -126,11 +132,28 @@ _HOURS = re.compile(
     r"\b(\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(and\s+a\s+half\s+)?hours?\b", re.I
 )
 _HOUR_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12}
+_CLOCK_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50}
+_CLOCK_TEENS = {"ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16,
+                "seventeen": 17, "eighteen": 18, "nineteen": 19}
+_ONES = r"(?:one|two|three|four|five|six|seven|eight|nine)"
+# The minutes in words, as Deepgram writes them since spec 018: "nine thirty", "eight forty-five", "ten oh five"
+_CLOCK_MINUTE_WORDS = (r"(?:(?:twenty|thirty|forty|fifty)(?:[\s-]+" + _ONES + r")?|" + "|".join(_CLOCK_TEENS)
+                       + r"|(?:oh|o)\s+" + _ONES + r")")
 _CLOCK = re.compile(
     r"\b(?:by|at|around|before|until)\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
-    r"(?:[:.](\d\d))?\s*(a\.?m\.?|p\.?m\.?|o'?clock)?",
+    r"(?:[:.](\d\d)|[\s-]+(" + _CLOCK_MINUTE_WORDS + r")\b)?\s*(a\.?m\.?|p\.?m\.?|o'?clock)?",
     re.I,
 )
+
+
+def _clock_minutes(words: str) -> int:
+    """"thirty" 30, "forty-five" 45, "oh five" 5, "fifteen" 15."""
+    parts = re.split(r"[\s-]+", words.lower())
+    if parts[0] in ("oh", "o"):
+        return _HOUR_WORDS[parts[1]]
+    if parts[0] in _CLOCK_TEENS:
+        return _CLOCK_TEENS[parts[0]]
+    return _CLOCK_TENS[parts[0]] + (_HOUR_WORDS[parts[1]] if len(parts) > 1 else 0)
 _NONE_TIME = re.compile(r"(?:minutes?|mins?|hours?|hrs?)", re.I)
 _NONE_LEAD = re.compile(r"^\s*(?:order|amount|charges?|fees?)\b", re.I)  # "no minimum order ...", "no delivery charges ..."
 _NONE_LINK = re.compile(r"^\s*(?:is|was|of|are|=|:|will\s+be|would\s+be|comes?\s+to|costs?)\b|^\s*[=:]", re.I)
@@ -181,8 +204,12 @@ def none_said_in(text: str) -> set[str]:
 _FILLERS = re.compile(r"^\s*(?:(?:um+|uh+|er+|ah+|hmm+|well|so)\b[\s,.!]*)+", re.I)  # "Um, no." (noise replay)
 
 
-# "no. 45 minutes.": a delivery time after the "no" does not change what it answers (scored run 8 terse_staff)
-_TIME_TAIL = re.compile(r"[\s.,!]+(?:about\s+)?\d+(?:\s*(?:-|to)\s*\d+)?\s*(?:minutes?|mins?)[\s.!]*$", re.I)
+# "no. 45 minutes.": a delivery time after the "no" does not change what it answers (scored run 8 terse_staff); in
+# words too ("No. Forty five minutes."), as Deepgram writes it since spec 018
+_MINUTES = (r"(?:\d+|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[\s-]+" + _ONES + r")?"
+            r"|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|" + _ONES + r")")
+_TIME_TAIL = re.compile(
+    r"[\s.,!]+(?:about\s+)?" + _MINUTES + r"(?:\s*(?:-|to)\s*" + _MINUTES + r")?\s*(?:minutes?|mins?)[\s.!]*$", re.I)
 
 
 def _bare_no(text: str) -> bool:
@@ -451,8 +478,8 @@ class OrderSession:
             out |= {minutes for pattern, minutes in _HOUR_PHRASES if pattern.search(line)}
             for m in _CLOCK.finditer(line):  # "by nine PM", "by 8:45": minutes from the call's start
                 hour = int(_HOUR_WORDS.get(m.group(1).lower(), 0) or m.group(1))
-                minute = int(m.group(2) or 0)
-                marker = (m.group(3) or "").lower().replace(".", "")
+                minute = int(m.group(2)) if m.group(2) else _clock_minutes(m.group(3)) if m.group(3) else 0
+                marker = (m.group(4) or "").lower().replace(".", "")
                 if marker == "am" and hour == 12:
                     hour = 0
                 elif marker != "am" and hour < 12 and (marker == "pm" or start.hour >= 12):
