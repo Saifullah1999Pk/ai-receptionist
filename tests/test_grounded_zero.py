@@ -10,7 +10,7 @@ from decimal import Decimal
 
 import pytest
 
-from order_agent.model.rules import OrderSession
+from order_agent.model.rules import OrderSession, none_said_in
 
 NOW = datetime(2026, 11, 23, 19, 30)
 D = Decimal
@@ -127,13 +127,49 @@ def test_a_no_with_an_amount_is_not_a_bare_no(s):
 # delivery time after the "no" made it not count, so the bot asked about the fee again and was failed for repeating.
 
 
-def test_a_no_followed_only_by_a_delivery_time_is_still_a_bare_no(s):
+# Spec 018: Deepgram now writes the words as said ("No. Forty five minutes."), so the time may be in words.
+@pytest.mark.parametrize("line", [
+    "no. 45 minutes.", "No. Forty five minutes.", "No, about forty-five minutes.", "No. Thirty to forty minutes.",
+    "No. Twenty minutes.",
+])
+def test_a_no_followed_only_by_a_delivery_time_is_still_a_bare_no(s, line):
     s.agent_said("Is there a delivery fee, and how much is it?")
-    s.hear("no. 45 minutes.")
+    s.hear(line)
     assert s.set_fees(D("0"), None).ok
 
 
-def test_a_no_followed_by_an_amount_that_is_not_a_time_is_not_a_bare_no(s):
+@pytest.mark.parametrize("line", ["no. 150.", "No. One fifty.", "No, a hundred and fifty."])
+def test_a_no_followed_by_an_amount_that_is_not_a_time_is_not_a_bare_no(s, line):
     s.agent_said("Is there a delivery fee, and how much is it?")
-    s.hear("no. 150.")
+    s.hear(line)
     assert not s.set_fees(D("0"), None).ok
+
+
+# Spec 018: an amount between the "no" and the fee is not "no fee", in words as in figures ("No, one fifty delivery
+# fee." is a fee of 150). Deepgram writes the words as said since then.
+@pytest.mark.parametrize("line", [
+    "No, 150 delivery fee.", "No, one fifty delivery fee.", "No sir, one fifty rupees delivery charges.",
+    "No, a hundred and fifty delivery fee.",
+])
+def test_an_amount_said_in_words_before_the_fee_is_not_no_fee(s, line):
+    s.hear(line)
+    assert not s.set_fees(D("0"), None).ok
+
+
+@pytest.mark.parametrize("line", ["No, 250 tax.", "No, two fifty tax."])
+def test_an_amount_said_in_words_before_the_tax_is_not_no_tax(line):
+    assert "tax" not in none_said_in(line)
+
+
+@pytest.mark.parametrize("line", ["No, 1000 minimum order.", "No, one thousand minimum order."])
+def test_an_amount_said_in_words_before_the_minimum_is_not_no_minimum(s, line):
+    s.hear(line)
+    assert not s.set_minimum_order(D("0")).ok
+
+
+@pytest.mark.parametrize("line, none", [
+    ("No delivery fee.", {"delivery fee"}), ("No, there is no delivery fee.", {"delivery fee"}),
+    ("No tax, no minimum order.", {"tax", "minimum order"}),
+])
+def test_a_plain_no_fee_is_still_no_fee(line, none):
+    assert none_said_in(line) == none

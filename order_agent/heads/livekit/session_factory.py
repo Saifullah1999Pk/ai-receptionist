@@ -123,10 +123,11 @@ def recogniser_line(settings: Settings) -> str:
 
 
 def gateway_stt(settings: Settings, hint: str | None, extra: Iterable[str] = ()) -> inference.STT:
-    """Deepgram through LiveKit Cloud's gateway as the call uses it: the model from settings, English, smart formatting,
-    numbers as digits, and as key terms the dish names of the job's hint, then the job's ``extra`` terms (compare_stt.py
-    builds the same one)."""
-    options: dict[str, Any] = {"smart_format": True, "numerals": True}
+    """Deepgram through LiveKit Cloud's gateway as the call uses it: the model from settings, English, the words as said
+    with punctuation, and as key terms the dish names of the job's hint, then the job's ``extra`` terms (compare_stt.py
+    builds the same one). Words, not Deepgram's figures (spec 018): its formatting wrote "one fifty" as "1 50" and "six
+    hundred and fifty" as "6 150", which the price checks cannot read; they read the words."""
+    options: dict[str, Any] = {"smart_format": False, "numerals": False, "punctuate": True}
     if terms := hint_terms(hint, extra):
         options["keyterm"] = terms
     return inference.STT(
@@ -141,7 +142,7 @@ def call_gateway(settings: Settings, job: Job) -> inference.STT:
 
 def build_stt(settings: Settings, job: Job, models: SpeechModels) -> Any:
     """The call's recogniser (spec 013). ``local``: Whisper alone, as before. ``deepgram``: Deepgram Nova-3 through
-    LiveKit Cloud's gateway, English, with the job's dish names as key terms, smart formatting and numbers as digits;
+    LiveKit Cloud's gateway, English, with the job's dish names as key terms, the words as said with punctuation;
     Whisper (streamed by the session's VAD) takes over for the call if the gateway fails or refuses."""
     check_stt(settings)
     whisper = whisper_for_job(job, models.whisper)
