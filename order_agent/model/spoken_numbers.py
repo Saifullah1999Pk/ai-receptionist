@@ -21,6 +21,8 @@ _LARGE = {
     "million": 1_000_000, "crore": 10_000_000, "crores": 10_000_000,
 }
 _MULTIPLIERS = {"k": 1000, "hundred": 100, **_LARGE}
+# Every word that says a number here ("k" aside): the checks that look for figures look for these too (spec 018).
+NUMBER_WORDS = frozenset(_UNITS) | frozenset(_TENS) | frozenset(_LARGE) | {"hundred"}
 
 _DIGITS = re.compile(
     r"(?<!\d)(?<!\d\.)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?"  # 2,700 / 2700 / 2.7

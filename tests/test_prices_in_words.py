@@ -1,5 +1,7 @@
 """Spec 018: Deepgram writes the words as said. The restaurant's lines of the scripted call 2026-12-31 (call A, after
-the change), as Deepgram heard them, ground the fees, the minimum and the plan, as the same lines in figures do."""
+the change), as Deepgram heard them, ground the fees, the minimum and the plan, as the same lines in figures do.
+
+These pass before and after spec 018: they show the checks read the words, so asking Deepgram for words is safe."""
 
 from datetime import datetime
 from decimal import Decimal

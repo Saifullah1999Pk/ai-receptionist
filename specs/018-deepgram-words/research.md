@@ -33,10 +33,19 @@ in figures:
 | `model/rules.py` `_NONE_CANCEL`, `_NUMBER_TAIL` (an amount after the fee) | "no fee" | right |
 | `model/rules.py` `_bare_no` / `_TIME_TAIL` | "No. 45 minutes." is a bare no | **wrong**: "No. Forty five minutes." was not |
 | `model/rules.py` `_NO` (an amount between "no" and the fee) | "No, 150 delivery fee." is not "no fee" | **wrong**: "No, one fifty delivery fee." was "no delivery fee", and a fee of 0 would have been accepted; the same for tax and the minimum order |
-| `jobs/capabilities/ordering.py` `is_clear_yes` (talk to order) | "Yes, 2 please" is not a plain yes | right ("Yes, two please" is not one either) |
+| `jobs/capabilities/ordering.py` `is_clear_yes`, `takes_back` (talk to order) | "Yes, 20 please" is not a plain yes | **wrong** beyond twelve (found by the review): "Yes, twenty please." and "Yes, a hundred." were clear yeses, "Twenty." did not take a yes back |
+| `model/rules.py` `_CLOCK` (a clock time) | "by 9:30" is 21:30 | **wrong** (review): "by nine thirty" was 21:00, so 90 minutes, inside a 21:00 deadline, was taken as said |
+| `model/rules.py` `_ONE` (the price of one item, spec 008 FR-003) | "1950." asks "for one, or the whole order?" | **wrong** (review): the "one" of "one thousand nine hundred and fifty" counted as one item, so the question was not asked |
 | `controller/speech.py`, `jobs/help_line/guard.py`, `jobs/talk_to_order/guard.py` | the agent's own words | not the recogniser's text |
 
-Both wrong ones are fixed, each with tests in words and figures (`tests/test_grounded_zero.py`).
+All five wrong ones are fixed, each with tests in words and figures (`tests/test_grounded_zero.py`,
+`tests/test_words_like_figures.py`). The number words come from one list, `spoken_numbers.NUMBER_WORDS`. "zero" stays
+one of them: "No, 0 delivery fee." was never "no fee" (the agent asks), so neither is "No, zero delivery fee.".
+
+Words ground more amounts than figures: `amounts_in` gives every reading ("two fifty" is 250, and also 2, 50 and 52),
+as it was designed to, so a price check is a little more lenient on words. Found and left for its own change (the same
+in words and figures, older than this spec): "No, delivery charges, 150." counts as no delivery fee, as the comma cuts
+the amount off.
 
 ## Replays (voiceregress 0.25.0 audio tests from the two calls; LiveKit 1.9.1)
 

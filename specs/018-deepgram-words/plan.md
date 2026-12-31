@@ -4,8 +4,8 @@
 the replay target (`call_gateway`) and for `compare_stt.py`, asks the gateway for `smart_format: False`,
 `numerals: False` and `punctuate: True`, all explicit (the gateway documents punctuation as on by default and gives no
 default for the other two). Amounts are read by `model/spoken_numbers.amounts_in`, which reads words, and
-`as_rupees` leaves words alone; two checks in `model/rules.py` looked for digits only and are made to read words too
-(FR-006, found by T002).
+`as_rupees` leaves words alone; five checks looked for digits only and are made to read words too (FR-006: two found by T002, three by
+the review).
 **Spec:** `specs/018-deepgram-words/spec.md`. **Constitution check:** passes. I: the head's settings only; the
 controller is untouched. II: code still decides which prices were said. III: the two tests that pin the options change
 first (RED), then the code. IV: the numbers in research.md come from runs recorded there; the calls are synthetic
@@ -21,8 +21,10 @@ Python 3.12, livekit-agents 1.9.1 (pinned), LiveKit Cloud inference gateway, `de
 | File | Holds |
 | --- | --- |
 | `order_agent/heads/livekit/session_factory.py` | `gateway_stt(settings, hint, extra)`: the options above; docstrings of it and `build_stt` say "the words as said" |
-| `order_agent/model/rules.py` | `_TIME_TAIL` takes minutes in words; `_NO` stops at a number word as at a digit (FR-006) |
-| `tests/test_grounded_zero.py` | the bare "no" with a time in words; an amount in words before the fee, tax or minimum |
+| `order_agent/model/spoken_numbers.py` | `NUMBER_WORDS`: every word that says a number, for the checks below |
+| `order_agent/model/rules.py` | `_TIME_TAIL` takes minutes in words; `_NO` stops at a number word as at a digit; `_CLOCK` reads minutes in words ("nine thirty"); `_ONE` is not the "one" of an amount ("one thousand ...") (FR-006) |
+| `order_agent/jobs/capabilities/ordering.py` | `_NOT_A_YES` holds every number word (talk to order: "Yes, twenty please." is not a clear yes) |
+| `tests/test_grounded_zero.py`, `tests/test_words_like_figures.py` | each case in words and in figures |
 | `tests/test_livekit_stt_chain.py` | `test_gateway_options_are_ones_the_gateway_accepts`: the three options, still within `DeepgramOptions` |
 | `tests/test_replay_target.py` | the replay target's recogniser has the same options as the call's |
 | `README.md` | the speech-recognition paragraph: words as said, and why |
