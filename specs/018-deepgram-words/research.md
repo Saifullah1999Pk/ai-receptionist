@@ -47,6 +47,10 @@ as it was designed to, so a price check is a little more lenient on words. Found
 in words and figures, older than this spec): "No, delivery charges, 150." counts as no delivery fee, as the comma cuts
 the amount off.
 
+Left as minor by the second review, each on the safe side or as before the change: "at nine fifty rupees extra" also
+counts 21:50 as a said time (more lenient; the model must still send it); "Yes, hundred percent." is not a clear yes
+(nor was "Yes, 100%."), so the agent asks again; an amount "one fifteen" still counts as the price of one item.
+
 ## Replays (voiceregress 0.25.0 audio tests from the two calls; LiveKit 1.9.1)
 
 | Recogniser | "one fifty" | "six hundred and fifty" |

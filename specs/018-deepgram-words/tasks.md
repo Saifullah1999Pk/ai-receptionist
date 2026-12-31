@@ -28,7 +28,8 @@ Each task: write the tests, see them fail, write the code, see everything pass, 
 
 ## Phase 3: Polish
 
-- [ ] T006 Secrets scan; push; pull request; CI green; review; fixes. Saif merges.
+- [x] T006 Secrets scan; push; pull request; CI green; review; fixes. Saif merges. (PR #23; review: 3 important, all
+  fixed; re-review: ready, minor points in research.md.)
 
 ## Dependencies
 
