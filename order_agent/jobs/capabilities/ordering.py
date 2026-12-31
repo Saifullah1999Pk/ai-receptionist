@@ -93,6 +93,8 @@ _NOT_A_YES = frozenset({
 _PHRASES = ((re.compile(r"\badd (?:it|them|that|this|the order|my order|everything)\b"), "addit"),
             (re.compile(r"\bgo ahead(?: and)?\b"), "goahead"), (re.compile(r"\bof course\b"), "ofcourse"),
             (re.compile(r"\bwhy not\b"), "whynot"), (re.compile(r"\band (?:thank you|thanks)\b"), "thanks"))
+# "a hundred percent" is a yes word, not a quantity (Pakistani English; spec 020)
+_FULL_YES = re.compile(r"\b(?:a\s+)?(?:hundred|100)\s*(?:%|per\s?cent\b)")
 # Sounds before the answer, as the recogniser writes them ("Uh, yes."); "hmm" is doubt, and stays.
 _FILLERS = re.compile(r"^(?:(?:uh|uhm|um|umm|oh|ah|er|erm)\b[\s,.!-]*)+")
 
@@ -101,6 +103,7 @@ def _answer_words(text: str) -> list[str] | None:
     """The line's words, fillers before it dropped and set phrases joined ("add it" is one word); None for a question
     or a line with a number."""
     line = _FILLERS.sub("", text.strip().lower().replace("\u2019", "'"))
+    line = _FULL_YES.sub("absolutely", line)  # "Yes, hundred percent.", "Yes, 100%." (spec 020)
     if "?" in line or re.search(r"\d", line):
         return None
     for phrase, token in _PHRASES:

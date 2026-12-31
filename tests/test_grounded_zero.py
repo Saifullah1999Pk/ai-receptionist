@@ -201,7 +201,9 @@ def test_an_amount_right_after_the_comma_is_that_fee(line, what):
     ("No tax, 150 delivery.", {"tax"}), ("No tax, 150 delivery charges.", {"tax"}), ("No tax, 1000 minimum.", {"tax"}),
     ("No tax, 2250 total.", {"tax"}), ("No minimum, 2250 total.", {"minimum order"}),
     ("No delivery fee, 150 total 2250.", {"delivery fee"}), ("No delivery fee, 2250 and 45 minutes.", {"delivery fee"}),
-    ("No tax, 1500 no minimum.", {"tax", "minimum order"}),
+    # Spec 020 FR-003: the same shape as "No delivery charges, 150 no tax no minimum" (punctuation lost), so the 1500
+    # may be the tax: the agent asks rather than record 0 (was {"tax", "minimum order"} in spec 019)
+    ("No tax, 1500 no minimum.", {"minimum order"}),
 ])
 def test_what_follows_the_comma_otherwise_keeps_its_reading(line, none):
     assert none_said_in(line) == none
