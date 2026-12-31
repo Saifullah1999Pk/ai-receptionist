@@ -31,7 +31,9 @@ stops the process. **Independent test**: the unit tests below, with voiceregress
 ## Phase 4: Polish
 
 - [x] T006 [P] `README.md`'s local run command and `specs/016-ci/plan.md` name 0.24.0 (016 says why it moved).
-- [ ] T007 The full unit suite; push, open the PR, read CI; review, fixes.
+- [x] T007 The full unit suite; push, open the PR, read CI; review, fixes. (Review: 0 critical, 0 important, 5 minor:
+  tests with a clip of any mode left out of CI; the warm-up's import and prewarm's arguments pinned by tests; a stale
+  016 line. Not done, out of scope: a warm-up for agents that do not record, though the race is LiveKit's.)
 
 ## Dependencies
 

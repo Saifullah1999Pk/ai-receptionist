@@ -129,3 +129,17 @@ def test_a_missing_or_failing_warm_up_never_stops_the_process(monkeypatch, tmp_p
     finally:
         logger.remove(sink)
     assert len(warnings) == 2 and "ImportError" in warnings[0] and "RuntimeError" in warnings[1]
+
+
+def test_the_warm_up_is_voiceregresss_own(monkeypatch):
+    """The import itself, with a stand-in for voiceregress: a moved or misspelt name would turn the guard off."""
+    import sys
+    import types
+
+    def warm_up(proc=None):
+        return True
+
+    for name in ("voiceregress", "voiceregress.adapters", "voiceregress.adapters.livekit"):
+        monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+    monkeypatch.setitem(sys.modules, "voiceregress.adapters.livekit.recorder", types.SimpleNamespace(warm_up=warm_up))
+    assert call_recorder._warm_up() is warm_up
