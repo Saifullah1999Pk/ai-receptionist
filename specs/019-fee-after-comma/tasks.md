@@ -23,7 +23,7 @@ Each task: write the tests, see them fail, write the code, see everything pass, 
 
 ## Phase 3: Polish
 
-- [ ] T003 README unit test count; the full suite; secrets scan; push; pull request; CI; review; fixes. Saif merges.
+- [x] T003 README unit test count; the full suite; secrets scan; push; pull request; CI; review; fixes. Saif merges.
 
 ## Dependencies
 

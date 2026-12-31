@@ -37,8 +37,12 @@ the delivery fee's, and the tax is none. Also: the script that makes test calls 
   minutes"): it belongs to that word, so the "none" before the comma stands (found by the review).
 - Written as recognisers write amounts: "Rs. 150", "Rs.150/-", "1,000", "one-fifty", "150 rupay", "150 only sir" are
   amounts.
-- On the safe side (the agent asks again): a bare number after the comma that is not a fee ("No delivery fee, 45.", a
-  phone number) also cancels the "none". Still missed, as before: an amount with other words around it ("it's 150").
+- On the safe side (the agent asks again): a bare number after the comma that is not a fee ("No delivery fee, 45.",
+  "45-60.", "150, 250", a phone number) also cancels the "none".
+- "Rs." with its full stop before the amount, with or without a comma ("No, delivery fee is Rs. 150."): the point is
+  not a full stop (found by the second review; older than this spec, the same cause).
+- Still missed, as before this spec: an amount with other words around it ("it's 150"), a lakh written "1,50,000", and
+  a line with its punctuation lost ("No delivery charges, 150 no tax no minimum").
 
 ## Requirements
 

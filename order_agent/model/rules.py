@@ -180,12 +180,12 @@ def _none_stands(said: str, rest: str) -> bool:
     next keyword or "no" belongs to that ("no tax no minimum"), and one right before "minutes" is a time."""
     if _NONE_CANCEL.search(said):
         return False
-    rest = _NONE_LEAD.sub("", rest)
+    rest = _RS_DOT.sub("rs ", _NONE_LEAD.sub("", rest))  # "Rs. 150": the point is not a full stop (spec 019)
     # Spec 019: the comma is a cut ("No tax, delivery fee 150": the 150 is the fee's), but an amount that is all of
     # what follows it, up to the next punctuation, is this one's ("No, delivery charges, 150."). An amount followed by
     # a word that is not part of it ("No tax, 150 delivery.", "No minimum, 2250 total.", "45 minutes") is not.
     if comma := re.match(r"\s*,", rest):
-        after = _AMOUNT_GLUE.sub("", _RS_DOT.sub("rs ", rest[comma.end():]))  # "Rs. 150", "1,000": one amount
+        after = _AMOUNT_GLUE.sub("", rest[comma.end():])  # "1,000": one amount
         clause = re.split(r"[.?!,;]", after, maxsplit=1)[0]
         if _AMOUNT_ONLY.fullmatch(clause) and {a for a in amounts_in(clause) if a >= 10}:
             return False

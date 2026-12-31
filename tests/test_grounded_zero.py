@@ -212,3 +212,18 @@ def test_the_fee_said_after_the_comma_is_recorded(s):
     assert not s.set_fees(D("0"), None).ok
     assert s.set_fees(D("150"), None).ok
 
+
+# Spec 019, the review: "Rs." with its full stop cut the check before the amount, also without a comma (older than
+# spec 019, the same cause).
+@pytest.mark.parametrize("line, what", [
+    ("No, delivery fee is Rs. 150.", "delivery fee"), ("No, delivery charges Rs. 150.", "delivery fee"),
+    ("No delivery charges Rs. 150 only.", "delivery fee"), ("No tax, delivery fee Rs. 150.", "delivery fee"),
+    ("No tax, delivery fee PKR. 200.", "delivery fee"),
+])
+def test_rs_with_a_full_stop_does_not_cut_off_the_amount(line, what):
+    assert what not in none_said_in(line)
+
+
+def test_rs_with_a_full_stop_keeps_the_other_none():
+    assert none_said_in("No tax, delivery fee Rs. 150.") == {"tax"}
+
