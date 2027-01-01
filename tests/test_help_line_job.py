@@ -147,8 +147,8 @@ def test_instructions_name_every_dish_and_say_the_closing_line_first(job):
 
 def test_registry_lists_help_line_with_empty_fields_and_menu_choices():
     registry = JobRegistry(RESTAURANTS)
-    assert [d.job_id for d in registry.descriptors()] == ["restaurant_order", "help_line", "talk_to_order"]
-    restaurant, help_line = registry.page_data(NOW)
+    assert [d.job_id for d in registry.descriptors()] == ["restaurant_order", "help_line", "talk_to_order", "front_desk"]  # spec 023
+    restaurant, help_line, _front_desk = registry.page_data(NOW)  # spec 023 adds the front desk
     assert set(help_line) == {"job_id", "title", "help", "choices", "fields", "defaults"}
     assert (help_line["job_id"], help_line["title"]) == ("help_line", "Restaurant help line")
     assert help_line["help"] and help_line["fields"] == []

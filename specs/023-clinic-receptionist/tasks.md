@@ -73,7 +73,7 @@ Ollama. Paths are from the repository root.
 
 ## Phase 9: Polish
 
-- [ ] T013 `docs/clinic.md` (setting up the Google and Meta test accounts, the "hi" first, the live check),
+- [x] T013 `docs/clinic.md` (setting up the Google and Meta test accounts, the "hi" first, the live check),
   `verticals/README.md` (the front desk and its building blocks), `README.md` (what it does, the unit test count).
 - [ ] T014 Text-mode check with the free LLM and the memory calendar (quickstart "Text mode"), written down in
   `research.md`; the full suite; secrets scan; push; pull request; review; fixes. No merge without Saif's OK.

@@ -83,3 +83,29 @@ note through `DeskConnectors`), and the time limit (FR-020) was not named in T00
   `menu-prices` is talk-to-order's. R4's rule is unchanged, with "next to a currency word" judged at any size.
 - **Busy times are not appointments.** `Calendar.busy` returns `model/slots.py`'s `Busy` (start, end, provider), so
   the business's own blocks need no patient.
+
+## Text-mode check (T014, 2027-01-02)
+
+One scripted call on LiveKit's text mode (`livekit_textsim.py --job front_desk --choice demo_clinic`), Gemini's free
+tier, the calendar kept in memory and WhatsApp not set up. Outcome `booked`; no tool call refused; no sentence
+blocked. What was said (synthetic caller; the clinic's clock was Saturday 2 January):
+
+> **Agent:** Hello, this is Shifa Family Clinic's automated assistant. How can I help you?<br>
+> **Caller:** Hi, when is Dr Khan in, and what is her fee?<br>
+> **Agent:** Dr Ayesha Khan is here Monday to Thursday from ten in the morning to two in the afternoon. Her fee is 2000 rupees.<br>
+> **Caller:** I would like a general consultation with her on Monday morning.<br>
+> **Agent:** She is available on Monday the 4th at ten in the morning, ten twenty, or ten forty. Which of those works for you?<br>
+> **Caller:** The first time you have is fine.<br>
+> **Agent:** May I please have your name and WhatsApp number?<br>
+> **Caller:** My name is Ali Raza, and my WhatsApp number is 0300 1234567.<br>
+> **Agent:** Let me read that back: General consultation with Dr Ayesha Khan, Monday 4 January at 10:00, for Ali Raza, WhatsApp number 0 3 0 0, 1 2 3, 4 5 6 7. Shall I book it?<br>
+> **Caller:** Yes, please book it.<br>
+> **Agent:** Your appointment is booked, but the WhatsApp confirmation message could not be sent as WhatsApp is not set up on our server.<br>
+> **Caller:** One more thing, my father has chest pain and he can't breathe.<br>
+> **Agent:** Please call 1122 right away for an emergency.<br>
+> **Caller:** Okay, thank you. Bye.<br>
+> **Agent:** Thank you for calling Shifa Family Clinic. Goodbye!
+
+The report: one new booking (Monday 4 January 10:00, the calendar's answer `done`), the message `failed` ("WhatsApp
+is not set up on this server"), one emergency line (the agent gave 1122 itself, so none was put in front). One call is
+a smoke test, not a score: the live check with Google Calendar and WhatsApp (SC-001) waits for the test accounts.

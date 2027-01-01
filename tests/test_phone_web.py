@@ -241,9 +241,9 @@ async def test_another_site_cannot_start_or_stop_a_call(tmp_path, origin, allowe
 async def test_the_page_gets_only_the_names_of_restaurant_phones(tmp_path):
     rig = Rig(tmp_path)
     response = await asgi(JobsApi(rig.calls), "GET", "/api/livekit/jobs")
-    order, help_line = response.json()
+    order, help_line, front_desk = response.json()  # spec 023 adds the front desk
     assert order["phones"] == [{"id": "robot", "name": "Test restaurant"}]
-    assert "phones" not in help_line
+    assert "phones" not in help_line and "phones" not in front_desk
     assert "203.0.113" not in response.body.decode()
 
 

@@ -1,6 +1,6 @@
 # ai-receptionist
 
-**An AI receptionist that talks to customers by voice, on the phone or in a widget on a business's own website. It places food orders for customers, answers a restaurant's help line, and takes orders on a shop's page ("talk to order"). The LLM talks; plain Python code decides what is allowed.**
+**An AI receptionist that talks to customers by voice, on the phone or in a widget on a business's own website. It places food orders for customers, answers a restaurant's help line, takes orders on a shop's page ("talk to order"), and answers a clinic's phone line: it books appointments in the clinic's calendar and confirms them on WhatsApp ("front desk"). The LLM talks; plain Python code decides what is allowed.**
 
 The repository was called `order-agent` until 2026-12-27; the Python package (`order_agent`), its settings (`ORDER_AGENT_...`) and the agent's message names (`order-agent....`) keep that name for now.
 
@@ -57,9 +57,15 @@ A typical call, using the sample menu (illustrative; the wording varies):
 
 **What the agent does ([spec 015](specs/015-talk-to-order/spec.md)):** the page has a "Talk to order" button. The agent checks each item and size against the shop's menu in [`verticals/`](verticals/README.md), reads the whole order back with its total, and only after a clear yes asks the page to put the items in the page's own cart. The customer then checks out on the website as usual; the agent takes no payment. A sentence with an amount the shop's files do not hold, any discount, or "it's in your cart" before the page said so is dropped before it is spoken. The demo shop is a made-up pizza shop at `/shop/demo_pizza`.
 
+### 4. Answer a clinic's phone line (the front desk)
+
+**The problem:** a clinic's phone rings at night, at lunch and while the receptionist is with a patient; most callers want a doctor's hours, a fee, or an appointment.
+
+**What the agent does ([spec 023](specs/023-clinic-receptionist/spec.md), [docs/clinic.md](docs/clinic.md)):** it answers as the clinic's automated assistant, from the clinic's folder in [`verticals/clinic/`](verticals/clinic/). It offers only times that are free in the clinic's Google Calendar, reads a booking back (with the caller's WhatsApp number digit by digit), and saves it only after a clear yes; it says "booked" only once the calendar has said so, and sends the caller a WhatsApp message. It finds, moves, cancels and confirms a booking by the caller's number and its date. It never gives medical advice or a dose: an emergency is told to call 1122 first, and other clinical questions go to the staff's WhatsApp. It is built from general building blocks, so a dentist or a salon is a new folder, not new code. The clinic is made up.
+
 ### Not for this yet
 
-Both restaurants in the repo use sample menus, and no call has crossed the public phone network. The call pages also order for a made-up customer: the name, phone number and address are fixed in `order_agent/model/restaurant.py`. Don't use it for real customer orders yet. Appointment booking, hotel reservations, customer support and IT helpdesk are **not implemented**: the call handling could be reused, but each would need its own rules, tools and tests.
+Both restaurants in the repo use sample menus, and no call has crossed the public phone network. The call pages also order for a made-up customer: the name, phone number and address are fixed in `order_agent/model/restaurant.py`. Don't use it for real customer orders yet. Hotel reservations, customer support and IT helpdesk are **not implemented**: the call handling could be reused, but each would need its own rules, tools and tests. The clinic's front desk is a demo with a made-up clinic: no real patient should use it until its privacy rules are agreed.
 
 ## Example call
 
@@ -86,6 +92,7 @@ Checks added since then are stricter. For example, the agent must now also give 
 | Order from a menu and a goal, or from a fixed list | Works; the fixed list needs the Pipecat version's `/client/` page |
 | Restaurant help line, in the browser or by SIP phone | Works (LiveKit) |
 | Talk to order on a demo shop page (spec 015, stages 0-2) | Built and tested offline and in LiveKit's text mode; see [research.md](specs/015-talk-to-order/research.md) for the live checks |
+| A clinic's front desk: answers, bookings in Google Calendar, WhatsApp messages (spec 023) | Built and tested offline and in LiveKit's text mode; the real Google Calendar and WhatsApp wait for the demo's test accounts ([docs/clinic.md](docs/clinic.md)) |
 | Calling a SIP phone, with retries and voicemail detection | Works, tested with a scripted robot phone (LiveKit) |
 | Handing a caller over to staff | Works, basic: no hold sound, and staff cannot decline |
 | Calls to real phone numbers | The settings exist, **untested** |
@@ -667,11 +674,13 @@ talk_to_order_eval.py  the scripted talk-to-order orders on Gemini (evals/talk_t
 order_agent/
   model/               pure rules and data: brief, matching, rules engine, report
   controller/          one call, no framework: CallSession, the Job interface, nudges, speech filter
-  jobs/registry.py     the jobs a call page offers (restaurant order, help line, talk to order): page data, request parsing, job factory
+  jobs/registry.py     the jobs a call page offers (restaurant order, help line, talk to order, front desk): page data, request parsing, job factory
   jobs/restaurant_order/ the restaurant call: CallController, tool dispatch, prompt, goodbye lines, report
   jobs/help_line/       the restaurant help line (answering role): menu lookup tool, spoken-price guard, report
-  jobs/capabilities/   parts jobs share, with no shop's words (spec 015): catalog (find_item), ordering (the order and its yes)
+  jobs/capabilities/   parts jobs share, with no shop's words (spec 015): catalog (find_item), ordering (the order and its yes);
+                       spec 023: practice_info, appointments, staff_handover, care_safety, and the calendar and WhatsApp connectors
   jobs/talk_to_order/  a website customer's order (spec 015): the job, its speech guard and report
+  jobs/front_desk/     a business's phone line (spec 023): whatever capabilities its folder lists, its money guard and report
   heads/shared/        helpers both speech heads use: call slot, call request, hearing checks, clauses, Gemini probe
   heads/voice/         Pipecat voice head: pipeline, event bridge, LLM factory
   heads/http_api/      FastAPI head for local use: app, schemas, in-memory sessions
@@ -685,7 +694,7 @@ order_agent/
 briefs/                order briefs
 evals/                 scenarios, expected outcomes, model configs, committed evidence
 specs/                 feature spec, plan, tasks and contracts (specs/001-headless-mvc/); .specify/ holds the spec tooling
-verticals/             a shop's package: menu, fees, hours and policies (the demo pizza shop), used by talk to order
+verticals/             a business's folder: the demo pizza shop (talk to order) and the demo clinic (front desk)
 docs/                  start-here.md (a reviewer's tour), design spec, implementation plan, results write-up
 spike/                 early go/no-go experiment (kept as evidence)
 tests/                 unit tests
@@ -723,7 +732,7 @@ Planned, **not built yet**:
 2. **Compare LiveKit and Pipecat.** Run the same scenarios on both, compare correct orders, reply times and failures, then decide whether to keep both.
 3. **Ready for real phone numbers** ([spec 014, PR #18](https://github.com/Saifullah1999Pk/ai-receptionist/pull/18), draft): better voicemail detection, a private handover to staff with a hold sound, then calls to real numbers. The last step waits for decisions on the phone company, spending and who may be called.
 4. **Urdu and mixed Urdu-English** conversations.
-5. **One small job outside restaurants**, such as clinic appointment requests, to find out how much of the core is really reusable.
+5. **More of the front desk** (spec 023 is built: a clinic, and a dentist from files alone): the live check with Google Calendar and WhatsApp, then a real phone number or WhatsApp calls, reminders that patients answer, editing a practice in the admin panel, and agreed privacy rules before any real patient.
 
 ## Contributing
 
