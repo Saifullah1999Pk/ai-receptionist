@@ -1,0 +1,49 @@
+id: test_dentist
+name: Bright Smile Dental
+sample: true
+address: Shop 4, Main Boulevard, Gulberg, Lahore
+phone: 042 000 111 222
+timezone: Asia/Karachi
+currency: PKR
+hours:
+  mon: "11:00-19:00"
+  tue: "11:00-19:00"
+  wed: "11:00-19:00"
+  thu: "11:00-19:00"
+  sat: "11:00-19:00"
+emergency:
+  number: "1122"
+  words: [can't breathe, unconscious, bleeding heavily, swelling in my throat]
+doctors:
+  - id: omar-farooq
+    name: Dr Omar Farooq
+    speciality: dentist
+    fee: 1500
+    hours:
+      mon: ["11:00-15:00"]
+      tue: ["11:00-15:00"]
+      sat: ["11:00-19:00"]
+  - id: hina-raza
+    name: Dr Hina Raza
+    speciality: orthodontist (braces)
+    fee: 2500
+    hours:
+      wed: ["14:00-19:00"]
+      thu: ["14:00-19:00"]
+services:
+  - id: checkup
+    name: Dental check-up
+    minutes: 30
+    doctors: [omar-farooq]
+  - id: scaling
+    name: Cleaning and scaling
+    minutes: 45
+    doctors: [omar-farooq]
+    fee: 4000
+  - id: braces-consultation
+    name: Braces consultation
+    minutes: 30
+    doctors: [hina-raza]
+booking:
+  notice_minutes: 120
+  days_ahead: 21

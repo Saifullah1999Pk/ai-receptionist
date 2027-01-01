@@ -455,7 +455,7 @@ A red job blocks merging only once it is a required check (Settings, Branches, a
 | Full suite 2026-11-27 (spec 002, order fidelity) | **10 of 11 passed** ([evidence](evals/confirmation/full-suite-2026-11-27/README.md)). `minimum_reachable` now passes, and nothing regressed. Of the 12 failed attempts, 7 were the judge misreading the conduct rule, which has since been reworded and checked against known-bad calls. 4 were agent weaknesses: ignoring a pushed item, inventing a delivery fee of 0, and asking for dishes outside its brief. 1 was the simulated restaurant hanging up. The agent weaknesses were fixed and re-tested live, with transcripts read by hand. A judged re-run waits for Groq's daily token budget. |
 | Latency (end of speech to bot speaking) | Median 2.73 s, P90 3.64 s (n=28, bot on Groq, audio runs) |
 | Local LLM (Ollama, `qwen3:8b`) | Good as the simulated restaurant (2 wrong-total slips in 7 calls, never hung up early). Not reliable as the bot (it invented prices) or the judge. |
-| Unit tests | 3458 passing |
+| Unit tests | 3542 passing |
 
 Full write-up, with every number linked to its evidence: [docs/results-v1.md](docs/results-v1.md).
 
@@ -496,6 +496,10 @@ The eval tools in `order_agent/evaltools` sit beside these layers.
 | `order_agent/model/spoken_numbers.py` | Model | Every amount a line of speech could mean (digits, with Pakistani grouping "1,50,000" too; number words, lakh/crore, "two and a half lakh"); domain-free |
 | `order_agent/model/rules.py` | Model | The rules engine; every tool call is checked here |
 | `order_agent/model/report.py` | Model | The per-call report (JSON and plain-English summary) |
+| `order_agent/model/package.py` | Model | Spec 023: a business folder's header (`id`, `kind`, `job`, `capabilities`), read the same way for every job; `read_model` reads one YAML file with plain errors |
+| `order_agent/model/practice.py` | Model | Spec 023: a front-desk business: its practice (doctors, services, fees, weekly hours, address, emergency number) and policies, read and checked; doctors and services found by the words people use |
+| `order_agent/model/slots.py` | Model | Spec 023: free appointment times from a doctor's hours, the service's length, busy times, the notice and the days ahead, in the practice's zone; `why_not` gives the plain reason a time cannot be booked |
+| `order_agent/model/phone_numbers.py` | Model | Spec 023: a Pakistani mobile number as said or written ("oh three double oh ...") in one form (`+923...`), its digit-by-digit reading and its masked form |
 | `order_agent/model/vertical.py` | Model | Spec 015: a vertical package (`vertical.yaml`, the catalogue, the policies) read and checked with plain errors; items found by name; opening hours in the shop's time zone ("00:00 to 00:00" is all day) |
 | `order_agent/controller/job.py` | Controller | The `Job` interface (what a call is for: words, tool checks, report), `Opening` and `OnceLine` (spec 011) |
 | `order_agent/controller/session.py` | Controller | `CallSession`: one conversation, independent of the channel and of the job (timers, transcript, report written once, end-of-call order) |
@@ -521,6 +525,7 @@ The eval tools in `order_agent/evaltools` sit beside these layers.
 | `order_agent/jobs/help_line/guard.py` | Help-line job | The spoken-price guard (the job's `spoken_text` hook): drops a sentence with an amount not in the restaurant file |
 | `order_agent/jobs/help_line/report.py` | Help-line job | `HelpLineReport` and `Lookup`, the text summary and the page's result card |
 | `order_agent/jobs/capabilities/agreement.py` | Capabilities | Spec 015 research R3, shared since spec 023: `is_clear_yes`, `says_done`, `takes_back` (a clear yes to a read-back, "that's all", a yes taken back) |
+| `order_agent/jobs/capabilities/connectors.py` | Capabilities | Spec 023: the `Calendar` and `Messenger` connectors (answers `done`, `failed` or `unknown`), `Appointment`, `DeskConnectors`, and in-memory stand-ins for tests, evals and a server without keys |
 | `order_agent/jobs/capabilities/base.py` | Capabilities | Spec 015: the `Capability` interface, `ConfirmedOrder` and `OrderLine` (what the website receives), `SubmitResult` and `OrderConnector`, `read_answer` (the website's answer: added, failed or unknown) |
 | `order_agent/jobs/capabilities/catalog.py` | Capabilities | `catalog`: `find_item` (an item's description, sizes and prices, a section, the toppings, or the whole catalogue; never refused) |
 | `order_agent/jobs/capabilities/ordering.py` | Capabilities | `ordering`: `set_item` (with toppings; after "that's all" its answer carries the read-back; the same pizza with other toppings from a later turn is asked about), `read_back`, `submit_order`, the order's states and `is_clear_yes`; checks the menu, sizes, toppings and their limit, quantity limit, read-back, yes and send-once policies |

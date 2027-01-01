@@ -14,19 +14,19 @@ import re
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from order_agent.model.matching import normalise
+from order_agent.model.package import DEFAULT_JOB, PackageError, package_folders, read_header, read_model
 
 _ITEM_ID = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _SHOP_ID = re.compile(r"^[a-z0-9_]+$")
 
 
-class VerticalError(ValueError):
+class VerticalError(PackageError):
     """A package that cannot be used, and why."""
 
 
@@ -298,6 +298,7 @@ class Policies(_Strict):
 class _Package(_Strict):
     id: str
     kind: str = Field(min_length=1)
+    job: Literal["talk_to_order"] = DEFAULT_JOB  # spec 023: which job runs the calls
     capabilities: tuple[str, ...] = Field(min_length=1)
     catalogue: str
     policies: str
@@ -320,32 +321,8 @@ class Vertical(BaseModel):
     folder: Path
 
 
-def _explain(exc: ValidationError) -> str:
-    parts = []
-    for error in exc.errors():
-        where = ".".join(str(p) for p in error["loc"])
-        message = error["msg"].removeprefix("Value error, ")
-        if error["type"] == "extra_forbidden":
-            message = "not a known field"
-        parts.append(f"{where}: {message}" if where else message)
-    return "; ".join(parts)
-
-
 def _read(folder: Path, name: str, model: type[BaseModel]) -> Any:
-    path = folder / name
-    where = f"{folder.name}/{name}"
-    try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        raise VerticalError(f"{where}: the file does not exist") from None
-    except (OSError, yaml.YAMLError) as exc:
-        raise VerticalError(f"{where}: cannot be read ({exc})") from None
-    if not isinstance(data, dict):
-        raise VerticalError(f"{where}: must hold fields, not {type(data).__name__}")
-    try:
-        return model.model_validate(data)
-    except ValidationError as exc:
-        raise VerticalError(f"{where}: {_explain(exc)}") from None
+    return read_model(folder, name, model, VerticalError)
 
 
 def load_vertical(folder: Path) -> Vertical:
@@ -361,6 +338,7 @@ def load_vertical(folder: Path) -> Vertical:
 
 
 def list_verticals(root: Path = Path("verticals")) -> list[Vertical]:
-    """Every package under ``root`` (a folder with a vertical.yaml), by id."""
-    found = [load_vertical(path.parent) for path in sorted(Path(root).glob("*/vertical.yaml"))]
+    """Every talk-to-order package under ``root`` (a folder with a vertical.yaml), by id; other jobs' folders (spec 023:
+    the front desk's) are left to their own loaders."""
+    found = [load_vertical(folder) for folder in package_folders(root) if read_header(folder).job == DEFAULT_JOB]
     return sorted(found, key=lambda v: v.id)

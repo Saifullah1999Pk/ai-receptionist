@@ -11,8 +11,9 @@ class Answer:
     reason: str = ""          # at most 200 characters
 
 class Calendar(Protocol):
-    async def busy(self, start: datetime, end: datetime) -> list[Appointment] | Answer: ...
-    # every event in [start, end): the agent's own (with doctor) and the clinic's blocks (doctor_id "")
+    async def busy(self, start: datetime, end: datetime) -> list[Busy] | Answer: ...
+    # every busy time in [start, end): the agent's bookings (with doctor) and the clinic's blocks (doctor_id "");
+    # Busy is model/slots.py's (start, end, doctor_id): a block is not an appointment
     async def find(self, phone: str, start: datetime, end: datetime) -> list[Appointment] | Answer: ...
     # the agent's own events for that number in [start, end), not cancelled
     async def create(self, appointment: Appointment) -> tuple[Answer, str]: ...   # the new event's id when done
