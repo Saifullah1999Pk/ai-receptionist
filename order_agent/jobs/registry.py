@@ -265,6 +265,14 @@ class _TalkToOrder:
         shops, _ = self._folder_shops({s.id for s in samples})
         return sorted([*samples, *shops], key=lambda v: v.id)
 
+    def shop_sites(self, shop_id: str) -> tuple[str, ...]:
+        """The websites that may start calls for the shop (spec 024); none for a shop that does not exist."""
+        return next((s.allowed_sites for s in self._shops() if s.id == shop_id), ())
+
+    def any_shop_site(self, origin: str) -> bool:
+        """Exactly as the browser sent it: the lists are kept as browsers write Origin (the review of 2027-01-02)."""
+        return any(origin in s.allowed_sites for s in self._shops())
+
     def problems(self) -> dict[str, str]:
         """The shops in the shops folder that are skipped, by folder name, with the reason."""
         return self._folder_shops({s.id for s in self._samples()})[1]
@@ -442,6 +450,14 @@ class JobRegistry:
         """At start: every vertical package can make its job (ValueError with a plain message otherwise)."""
         self._talk.check()
         self._desk.check()
+
+    def shop_sites(self, shop_id: str) -> tuple[str, ...]:
+        """Spec 024: the websites that may start talk-to-order calls for ``shop_id``, read afresh (FR-007)."""
+        return self._talk.shop_sites(shop_id)
+
+    def any_shop_site(self, origin: str) -> bool:
+        """Spec 024: whether ``origin`` is on any shop's list (the browser's preflight names no shop)."""
+        return self._talk.any_shop_site(origin)
 
     def descriptors(self) -> tuple[JobDescriptor, ...]:
         return self._descriptors

@@ -86,6 +86,9 @@ class Settings(BaseModel):
     whatsapp_phone_id: str | None = None
     staff_whatsapp: str | None = None  # +923...: the staff's number, where questions are passed
 
+    # Spec 024: how many calls one address may start in any 10 minutes (the widget on other websites)
+    call_starts_per_10_min: int = Field(default=5, ge=1, le=1000)
+
     @property
     def livekit_configured(self) -> bool:
         """True when the LiveKit URL, key and secret are all set (else the LiveKit head answers 503)."""
@@ -175,6 +178,7 @@ def load_settings() -> Settings:
         "whatsapp_token": os.getenv("ORDER_AGENT_WHATSAPP_TOKEN"),
         "whatsapp_phone_id": os.getenv("ORDER_AGENT_WHATSAPP_PHONE_ID"),
         "staff_whatsapp": _staff_number(os.getenv("ORDER_AGENT_STAFF_WHATSAPP")),
+        "call_starts_per_10_min": os.getenv("ORDER_AGENT_CALL_STARTS_PER_10_MIN"),
     }
     return Settings(**{k: v for k, v in values.items() if v or (k == "more_models" and v == ())})
 

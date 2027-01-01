@@ -26,6 +26,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 
+from order_agent.model.sites import SITES_FILE, check_sites
 from order_agent.model.vertical import VerticalError, list_verticals, load_vertical
 
 SHOP_ID = re.compile(r"^[a-z0-9_]+$")  # as vertical.py: lowercase letters, digits and "_"
@@ -69,6 +70,7 @@ class ShopView:
     sections: list[dict[str, Any]] = field(default_factory=list)
     toppings: list[dict[str, Any]] = field(default_factory=list)
     limits: dict[str, Any] = field(default_factory=dict)
+    sites: list[str] = field(default_factory=list)  # spec 024: the websites that may use the shop's widget
 
 
 def _utc_now() -> datetime:
@@ -227,7 +229,41 @@ class ShopStore:
             id=shop_id, editable=editable, currency=str(raw.get("currency", "")), timezone=str(raw.get("timezone", "")),
             version=_version(data), details=details, sections=list(raw.get("sections") or []),
             toppings=list(raw.get("toppings") or []), limits=dict(policies.get("limits") or {}),
+            sites=self._sites(folder),
         )
+
+    def _sites(self, folder: Path) -> list[str]:
+        if not (folder / SITES_FILE).is_file():
+            return []
+        try:
+            return check_sites(_load(folder / SITES_FILE))
+        except ValueError as exc:
+            raise StoreError(f"{SITES_FILE}: {exc}") from None
+
+    def save_sites(self, shop_id: str, sites: Any, *, admin: bool) -> list[str]:
+        """Spec 024 FR-006: the websites that may start the shop's calls, set by the admin; the list as saved
+        (plain, without doubles). StoreError, with nothing written, otherwise."""
+        with self.lock:
+            folder, editable = self._find(shop_id)
+            if not editable:
+                raise StoreError("This is a sample shop: its websites are changed only in the repository.")
+            if not admin:
+                raise StoreError("Only the admin changes a shop's websites.")
+            if not isinstance(sites, list):
+                raise StoreError("Send the websites as a list.")
+            try:
+                checked = check_sites({"allowed_sites": sites})
+            except ValueError as exc:
+                raise StoreError(str(exc)) from None
+            staged = self._staging()
+            try:
+                (staged / SITES_FILE).write_bytes(_dump({"allowed_sites": checked}))
+                _replace(staged / SITES_FILE, folder / SITES_FILE)
+            except OSError:
+                raise StoreError("The websites could not be saved just now; try again.") from None
+            finally:
+                shutil.rmtree(staged, ignore_errors=True)
+            return checked
 
     def history(self, shop_id: str) -> list[dict[str, str]]:
         folder, _ = self._find(shop_id)

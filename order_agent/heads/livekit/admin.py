@@ -112,11 +112,12 @@ def _from_another_site(scope) -> bool:
     return origin is not None and origin.partition(b"://")[2].lower() != (_header(scope, b"host") or b"").lower()
 
 
-def _client(scope) -> str:
-    """Who asks, for the sign-in pause: behind our own proxy (a request from this machine) the last address the proxy
+def client_address(scope) -> str:
+    """Who asks, for the sign-in pause and the call-start limit (spec 024): behind our own proxy (a request from this machine) the last address the proxy
     added to X-Forwarded-For, which a client cannot forge; else the address that connected."""
     peer = (scope.get("client") or ("-", 0))[0] or "-"
-    forwarded = _header(scope, b"x-forwarded-for")
+    lines = [v for k, v in scope.get("headers", []) if k.lower() == b"x-forwarded-for"]
+    forwarded = lines[-1] if lines else None  # the proxy adds its hop to the last line (the review of 2027-01-02)
     if peer in ("127.0.0.1", "::1") and forwarded:
         return forwarded.decode("latin-1").split(",")[-1].strip() or peer
     return peer
@@ -199,7 +200,7 @@ class AdminEndpoint:
             if not self.slow:
                 status, data, extra = await asyncio.to_thread(self._run, handler, request, accounts, sessions)
             else:
-                panel, who = self.panel, _client(scope)
+                panel, who = self.panel, client_address(scope)
                 if panel.sign_ins_waiting >= SIGN_INS_WAITING or panel.sign_ins_from.get(who, 0) >= SIGN_INS_PER_ADDRESS:
                     raise _Answer(429, "busy", "Too many sign-ins just now: try again in a minute.")
                 panel.sign_ins_waiting += 1
@@ -247,7 +248,7 @@ def _login(request: _Request):
     _, accounts, sessions = request.panel.parts()
     user, password = request.field("user"), request.field("password")
     try:
-        who = (accounts.check(user, password, client=_client(request.scope))
+        who = (accounts.check(user, password, client=client_address(request.scope))
                if isinstance(user, str) and isinstance(password, str) else None)
     except AccountError as paused:
         raise _Answer(429, "paused", str(paused)) from None
@@ -323,6 +324,15 @@ def _restore(request: _Request):
     return 200, {"version": new}, []
 
 
+def _save_sites(request: _Request):
+    """Spec 024: the admin sets the websites that may start the shop's calls."""
+    store, _, _ = request.panel.parts()
+    shop_id = _shop_for(request)
+    saved = store.save_sites(shop_id, request.field("sites"), admin=request.who.role == "admin")
+    logger.info(f"Admin panel: {request.who.user} set the websites of the shop {shop_id!r}: {', '.join(saved) or 'none'}")
+    return 200, {"sites": saved}, []
+
+
 def _owners(request: _Request):
     _, accounts, _ = request.panel.parts()
     return 200, accounts.owners(request.params.get("shop_id", "")), []
@@ -350,7 +360,7 @@ def _password(request: _Request):
         raise _Answer(403, "forbidden", "The admin's password is set on the server.")
     current, new = request.field("current"), request.field("new")
     accounts.change_password(who.user, current if isinstance(current, str) else "", new if isinstance(new, str) else "")
-    fresh = accounts.check(who.user, new, client=_client(request.scope))
+    fresh = accounts.check(who.user, new, client=client_address(request.scope))
     cookie = _cookie(request.scope, sessions.issue(fresh), SESSION_HOURS * 3600)
     return 200, {"ok": True}, [cookie]
 
@@ -384,6 +394,7 @@ def register_admin(app, panel: AdminPanel) -> None:
         ("/api/admin/shops/{shop_id}", AdminEndpoint(panel, {"GET": _read_shop, "POST": _save_shop})),
         ("/api/admin/shops/{shop_id}/history", AdminEndpoint(panel, {"GET": _history})),
         ("/api/admin/shops/{shop_id}/restore", AdminEndpoint(panel, {"POST": _restore})),
+        ("/api/admin/shops/{shop_id}/sites", AdminEndpoint(panel, {"POST": _save_sites}, admin=True)),
         ("/api/admin/shops/{shop_id}/owners", AdminEndpoint(panel, {"GET": _owners, "POST": _add_owner}, admin=True)),
         ("/api/admin/shops/{shop_id}/owners/{user}", AdminEndpoint(panel, {"DELETE": _remove_owner}, admin=True)),
     ]

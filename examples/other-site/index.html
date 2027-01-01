@@ -1,0 +1,57 @@
+<!doctype html>
+<!--
+  A shop's own website, on another address, written only from docs/widget.md (spec 024 FR-010).
+  Replace https://OUR-SERVER with our server's address and corner_cafe with your shop's id; serve it from an address
+  on your shop's list (for testing: python -m http.server 8000, with http://localhost:8000 on the list).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Corner Cafe (an example site)</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+    #cart li { margin: .25rem 0; }
+    .note { color: #555; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <h1>Corner Cafe</h1>
+  <p>An example of a shop's own website. Press "Talk to order" at the bottom right and say what you would like.</p>
+  <h2>Your cart</h2>
+  <ul id="cart"><li>Empty</li></ul>
+  <p class="note" id="note"></p>
+
+  <script src="https://OUR-SERVER/shop-files/widget.js"></script>
+  <script>
+    // The site's own cart: a real site keeps it on its server, with its own prices.
+    const cart = [];
+    const seen = new Map(); // order_id -> the answer given: the same order twice is added once
+
+    function drawCart() {
+      const list = document.getElementById("cart");
+      list.replaceChildren(...(cart.length ? cart : [null]).map((line) => {
+        const row = document.createElement("li");
+        row.textContent = line
+          ? `${line.quantity} × ${line.id}${line.size ? " (" + line.size + ")" : ""}${line.toppings.length ? " with " + line.toppings.join(", ") : ""}`
+          : "Empty";
+        return row;
+      }));
+    }
+
+    TalkToOrder.start({
+      shop: "corner_cafe",
+      onOrder: async (order) => {
+        if (seen.has(order.order_id)) return seen.get(order.order_id);
+        for (const item of order.items) cart.push({ ...item });
+        const answer = { status: "added" };
+        seen.set(order.order_id, answer);
+        drawCart();
+        document.getElementById("note").textContent = "The assistant added your order to the cart.";
+        return answer;
+      },
+      cartItems: async () => cart.map((line) => ({ ...line })),
+    });
+  </script>
+</body>
+</html>

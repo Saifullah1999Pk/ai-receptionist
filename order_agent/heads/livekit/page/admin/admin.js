@@ -116,7 +116,13 @@
     return edit;
   }
 
-  const core = { slug, parseWords, parseSizes, formatSizes, newItem, newTopping, stateFromView, itemToEdit, toEdit };
+  // spec 024: a shop's websites, one per line in the box; the server checks each
+  function sitesFromText(text) {
+    return String(text || "").split(/\r?\n/).map((line) => line.trim()).filter((line) => line);
+  }
+
+  const core = { slug, parseWords, parseSizes, formatSizes, newItem, newTopping, stateFromView, itemToEdit, toEdit,
+                 sitesFromText };
   if (typeof globalThis !== "undefined") globalThis.AdminCore = core;
   if (typeof document === "undefined" || !document.getElementById("app")) return; // node: the logic only
 
@@ -354,6 +360,29 @@
     if (note) say(status, note, true); // after a save the page is drawn again: the message stays (the review)
     if (editable) app.append(await historyCard(shopId, () => version, status));
     if (editable && admin) app.append(await ownersCard(shopId));
+    if (editable || admin) app.append(sitesCard(shopId, view.sites || [], admin && editable, editable));
+  }
+
+  function sitesCard(shopId, sites, admin, editable) {
+    const card = el("section", { class: "card" }, el("h2", { text: "Websites that may use the widget" }),
+      el("p", { class: "hint", text: "The shop's own website can start calls with the talk-to-order widget only if it is "
+        + "here: the address as the browser shows it, like https://shop.example.com (http only for localhost)." }));
+    if (!admin) {
+      card.append(sites.length ? el("ul", {}, ...sites.map((site) => el("li", { text: site })))
+        : el("p", { text: "None yet: the widget works only on our own pages." }),
+      el("p", { class: "hint", text: editable ? "Only the admin changes this list; ask them to add your website."
+        : "A sample shop: its list is changed only in the repository (sites.yaml in its folder)." }));
+      return card;
+    }
+    const status = message();
+    const box = el("textarea", { rows: "4", "aria-label": "One website per line" });
+    box.value = sites.join("\n");
+    card.append(field("One website per line", box), el("div", { class: "actions" }, el("button", { type: "button", text: "Save the websites", on: { click: async () => {
+      const r = await api("POST", `/api/admin/shops/${encodeURIComponent(shopId)}/sites`, { sites: sitesFromText(box.value) });
+      if (r.ok) { box.value = r.data.sites.join("\n"); say(status, "Saved. The next call uses it.", true); }
+      else say(status, (r.data && r.data.message) || "Not saved.", false);
+    } } })), status);
+    return card;
   }
 
   async function historyCard(shopId, version, status) {
