@@ -16,12 +16,17 @@ from typing import Any
 from loguru import logger
 
 from order_agent.controller.job import Job
+from order_agent.jobs.capabilities.connectors import DeskConnectors, MemoryCalendar, NoMessenger
+from order_agent.jobs.capabilities.practice_info import week_text
+from order_agent.jobs.front_desk.job import FrontDeskJob
 from order_agent.jobs.help_line.job import HelpLineJob
 from order_agent.jobs.restaurant_order.job import RestaurantOrderJob
 from order_agent.jobs.restaurant_order.page import restaurant_for_page
 from order_agent.jobs.restaurant_order.request import menu_request
 from order_agent.jobs.restaurant_order.result import rupees
 from order_agent.jobs.talk_to_order.job import TalkToOrderJob
+from order_agent.model.package import package_folders, read_header
+from order_agent.model.practice import FRONT_DESK, Business, list_businesses
 from order_agent.model.restaurant import GoalInput, Restaurant, brief_from_restaurant, list_restaurants
 from order_agent.model.vertical import Vertical, VerticalError, list_verticals, load_vertical
 
@@ -305,6 +310,100 @@ class _TalkToOrder:
         return TalkToOrderJob(self.shop(request.choice_id), connector)
 
 
+# --- the front desk (spec 023): a business's phone line, from its folder in verticals/
+
+FRONT_DESK_TITLE = "Call a business's front desk"
+FRONT_DESK_HELP = "You call the business. The agent answers, books and changes appointments, and passes questions on."
+KNOWN_JOBS = (TALK_TO_ORDER, FRONT_DESK)  # the jobs a business folder may name
+
+
+def _business_choice(business: Business) -> dict:
+    """One business as the call page reads it: its providers and services as sections, its details as facts."""
+    practice = business.practice
+
+    def service(s) -> dict:
+        """Its own fee, else its providers' (the lowest, marked "from", when they differ): the page shows a price."""
+        fees = {s.fee} if s.fee is not None else {practice.provider(p).fee for p in s.providers}
+        name = f"{s.name} ({s.minutes} minutes{', from' if len(fees) > 1 else ''})"
+        return {"name": name, "price_pkr": _money(min(fees))}
+
+    providers = [{"name": f"{p.name}, {p.role}: {week_text(p.hours)}", "price_pkr": _money(p.fee)} for p in practice.providers]
+    services = [service(s) for s in practice.services]
+    return {
+        "id": business.id,
+        "name": practice.name,
+        "subtitle": business.kind,
+        "label": "A made-up business, doctors and fees" if practice.sample else "",
+        "sections": [{"name": f"{practice.provider_word.capitalize()}s", "items": providers},
+                     {"name": "Services", "items": services}],
+        "facts": [{"label": "Address", "value": practice.address}, {"label": "Phone", "value": practice.phone},
+                  {"label": "Front desk", "value": week_text(practice.hours)}],
+    }
+
+
+class _FrontDesk:
+    def __init__(self, verticals_dir: Path, clock: Callable[[], datetime] | None = None) -> None:
+        self.verticals_dir = verticals_dir
+        self.clock = clock  # None: the real clock (tests give a fixed one)
+        self._calendars: dict[str, MemoryCalendar] = {}  # a stand-in calendar per business, for the server's life
+
+    def _businesses(self) -> list[Business]:
+        return list_businesses(self.verticals_dir, FRONT_DESK) if self.verticals_dir.is_dir() else []
+
+    def page_data(self, now: datetime | None = None) -> dict:
+        businesses = self._businesses()
+        return {
+            "job_id": FRONT_DESK,
+            "title": FRONT_DESK_TITLE,
+            "help": FRONT_DESK_HELP,
+            "choices": [_business_choice(b) for b in businesses],
+            "fields": [],
+            "defaults": {b.id: {} for b in businesses},
+        }
+
+    def check(self) -> None:
+        """Every folder names a job that exists, and every front-desk folder makes its job (FR-002)."""
+        if not self.verticals_dir.is_dir():
+            return
+        for folder in package_folders(self.verticals_dir):
+            job = read_header(folder).job
+            if job not in KNOWN_JOBS:
+                raise ValueError(f"{folder.name}/vertical.yaml: job {job!r} does not exist (the jobs are: "
+                                 f"{', '.join(KNOWN_JOBS)})")
+        for business in self._businesses():
+            self._job(business, None, datetime.now().astimezone())
+
+    def business(self, business_id: str) -> Business:
+        found = next((b for b in self._businesses() if b.id == business_id), None)
+        if found is None:
+            raise ValueError(f"unknown business: {business_id!r}")
+        return found
+
+    def parse_request(self, body: dict, now: datetime | None = None) -> CallRequest:
+        choice_id = body.get("choice_id")
+        if not isinstance(choice_id, str) or not choice_id:
+            raise ValueError("the call request has no choice_id")
+        if body.get("fields") not in (None, {}):
+            raise ValueError("the front desk takes no fields")
+        return CallRequest(job_id=FRONT_DESK, choice_id=self.business(choice_id).id, fields={})
+
+    def _job(self, business: Business, view: Mapping[str, Any] | None, now: datetime) -> FrontDeskJob:
+        view = view or {}
+        connectors = view.get("connectors")
+        if connectors is None:  # the head gave some or none: stand-ins for the rest
+            calendar = view.get("calendar") or self._calendars.setdefault(business.id, MemoryCalendar())
+            connectors = DeskConnectors(calendar, view.get("messenger") or NoMessenger(), view.get("staff_number"))
+        return FrontDeskJob(business, connectors) if self.clock is None else FrontDeskJob(business, connectors,
+                                                                                          clock=self.clock)
+
+    def create(self, request: CallRequest, now: datetime, settings_view: Mapping[str, Any] | None = None) -> Job:
+        """In the settings view: ``connectors`` (all of them, a DeskConnectors), or any of ``calendar``, ``messenger``
+        and ``staff_number``. What the head does not give: a calendar kept in memory for the server's life, messages
+        answered "not set up", nobody to pass questions to. The job keeps its own clock: the business's hours are in its
+        own time zone."""
+        return self._job(self.business(request.choice_id), settings_view, now)
+
+
 # --- the registry
 
 
@@ -312,12 +411,14 @@ class JobRegistry:
     """Every job the call page offers, in the order it shows them."""
 
     def __init__(self, restaurants_dir: Path = Path("restaurants"), verticals_dir: Path = Path("verticals"),
-                 shops_dir: Path | None = None) -> None:
-        """``shops_dir``: the admin panel's shops (spec 021); by default ORDER_AGENT_SHOPS_DIR, else ``shops``."""
+                 shops_dir: Path | None = None, *, clock: Callable[[], datetime] | None = None) -> None:
+        """``shops_dir``: the admin panel's shops (spec 021); by default ORDER_AGENT_SHOPS_DIR, else ``shops``.
+        ``clock``: the front desk's, for tests (None: the real clock)."""
         restaurant = _RestaurantOrder(Path(restaurants_dir))
         help_line = _HelpLine(Path(restaurants_dir))
         shops = Path(shops_dir) if shops_dir is not None else Path(os.getenv("ORDER_AGENT_SHOPS_DIR") or "shops")
         talk = self._talk = _TalkToOrder(Path(verticals_dir), shops)
+        desk = self._desk = _FrontDesk(Path(verticals_dir), clock)
         self._descriptors = (
             JobDescriptor(
                 job_id=RESTAURANT_ORDER, title=RESTAURANT_TITLE, help=RESTAURANT_HELP,
@@ -331,11 +432,16 @@ class JobRegistry:
                 job_id=TALK_TO_ORDER, title=TALK_TO_ORDER_TITLE, help=TALK_TO_ORDER_HELP,
                 page_data=talk.page_data, parse_request=talk.parse_request, create=talk.create, on_call_page=False,
             ),
+            JobDescriptor(
+                job_id=FRONT_DESK, title=FRONT_DESK_TITLE, help=FRONT_DESK_HELP,
+                page_data=desk.page_data, parse_request=desk.parse_request, create=desk.create,
+            ),
         )
 
     def check(self) -> None:
         """At start: every vertical package can make its job (ValueError with a plain message otherwise)."""
         self._talk.check()
+        self._desk.check()
 
     def descriptors(self) -> tuple[JobDescriptor, ...]:
         return self._descriptors

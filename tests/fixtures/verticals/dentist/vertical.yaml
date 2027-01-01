@@ -1,0 +1,7 @@
+# A second practice built from the clinic's building blocks, with no code of its own (spec 023 User Story 5).
+id: test_dentist
+kind: dentist
+job: front_desk
+capabilities: [practice_info, appointments, staff_handover, care_safety]
+details: practice.yaml
+policies: policies.yaml

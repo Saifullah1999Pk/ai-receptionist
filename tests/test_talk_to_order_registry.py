@@ -29,7 +29,7 @@ class Cart:
 def test_the_registry_has_the_job_but_the_call_page_does_not_offer_it():
     registry = JobRegistry()
     assert registry.descriptor(TALK_TO_ORDER).title == "Talk to order"
-    assert [panel["job_id"] for panel in registry.page_data(NOW)] == [RESTAURANT_ORDER, HELP_LINE]
+    assert [panel["job_id"] for panel in registry.page_data(NOW)] == [RESTAURANT_ORDER, HELP_LINE, "front_desk"]  # spec 023
 
 
 def test_its_page_data_is_each_shop_and_its_menu():

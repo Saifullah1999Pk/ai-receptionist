@@ -1,0 +1,7 @@
+# What this package is made of: read by order_agent/model/package.py and practice.py (spec 023).
+id: demo_clinic
+kind: clinic
+job: front_desk
+capabilities: [practice_info, appointments, staff_handover, care_safety]
+details: practice.yaml
+policies: policies.yaml

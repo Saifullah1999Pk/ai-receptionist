@@ -1,6 +1,6 @@
 # ai-receptionist
 
-**An AI receptionist that talks to customers by voice, on the phone or in a widget on a business's own website. It places food orders for customers, answers a restaurant's help line, and takes orders on a shop's page ("talk to order"). The LLM talks; plain Python code decides what is allowed.**
+**An AI receptionist that talks to customers by voice, on the phone or in a widget on a business's own website. It places food orders for customers, answers a restaurant's help line, takes orders on a shop's page ("talk to order"), and answers a clinic's phone line: it books appointments in the clinic's calendar and confirms them on WhatsApp ("front desk"). The LLM talks; plain Python code decides what is allowed.**
 
 The repository was called `order-agent` until 2026-12-27; the Python package (`order_agent`), its settings (`ORDER_AGENT_...`) and the agent's message names (`order-agent....`) keep that name for now.
 
@@ -57,9 +57,15 @@ A typical call, using the sample menu (illustrative; the wording varies):
 
 **What the agent does ([spec 015](specs/015-talk-to-order/spec.md)):** the page has a "Talk to order" button. The agent checks each item and size against the shop's menu in [`verticals/`](verticals/README.md), reads the whole order back with its total, and only after a clear yes asks the page to put the items in the page's own cart. The customer then checks out on the website as usual; the agent takes no payment. A sentence with an amount the shop's files do not hold, any discount, or "it's in your cart" before the page said so is dropped before it is spoken. The demo shop is a made-up pizza shop at `/shop/demo_pizza`.
 
+### 4. Answer a clinic's phone line (the front desk)
+
+**The problem:** a clinic's phone rings at night, at lunch and while the receptionist is with a patient; most callers want a doctor's hours, a fee, or an appointment.
+
+**What the agent does ([spec 023](specs/023-clinic-receptionist/spec.md), [docs/clinic.md](docs/clinic.md)):** it answers as the clinic's automated assistant, from the clinic's folder in [`verticals/clinic/`](verticals/clinic/). It offers only times that are free in the clinic's Google Calendar, reads a booking back (with the caller's WhatsApp number digit by digit), and saves it only after a clear yes; it says "booked" only once the calendar has said so, and sends the caller a WhatsApp message. It finds, moves, cancels and confirms a booking by the caller's number and its date. It never gives medical advice or a dose: an emergency is told to call 1122 first, and other clinical questions go to the staff's WhatsApp. It is built from general building blocks, so a dentist or a salon is a new folder, not new code. The clinic is made up.
+
 ### Not for this yet
 
-Both restaurants in the repo use sample menus, and no call has crossed the public phone network. The call pages also order for a made-up customer: the name, phone number and address are fixed in `order_agent/model/restaurant.py`. Don't use it for real customer orders yet. Appointment booking, hotel reservations, customer support and IT helpdesk are **not implemented**: the call handling could be reused, but each would need its own rules, tools and tests.
+Both restaurants in the repo use sample menus, and no call has crossed the public phone network. The call pages also order for a made-up customer: the name, phone number and address are fixed in `order_agent/model/restaurant.py`. Don't use it for real customer orders yet. Hotel reservations, customer support and IT helpdesk are **not implemented**: the call handling could be reused, but each would need its own rules, tools and tests. The clinic's front desk is a demo with a made-up clinic: no real patient should use it until its privacy rules are agreed.
 
 ## Example call
 
@@ -86,6 +92,7 @@ Checks added since then are stricter. For example, the agent must now also give 
 | Order from a menu and a goal, or from a fixed list | Works; the fixed list needs the Pipecat version's `/client/` page |
 | Restaurant help line, in the browser or by SIP phone | Works (LiveKit) |
 | Talk to order on a demo shop page (spec 015, stages 0-2) | Built and tested offline and in LiveKit's text mode; see [research.md](specs/015-talk-to-order/research.md) for the live checks |
+| A clinic's front desk: answers, bookings in Google Calendar, WhatsApp messages (spec 023) | Built and tested offline and in LiveKit's text mode; the real Google Calendar and WhatsApp wait for the demo's test accounts ([docs/clinic.md](docs/clinic.md)) |
 | Shops and their menus in an admin panel (spec 021) | Built; tested offline, in text mode and end to end in a browser stand-in; not deployed. See [docs/admin-panel.md](docs/admin-panel.md) |
 | Calling a SIP phone, with retries and voicemail detection | Works, tested with a scripted robot phone (LiveKit) |
 | Handing a caller over to staff | Works, basic: no hold sound, and staff cannot decline |
@@ -466,7 +473,7 @@ A red job blocks merging only once it is a required check (Settings, Branches, a
 | Full suite 2026-11-27 (spec 002, order fidelity) | **10 of 11 passed** ([evidence](evals/confirmation/full-suite-2026-11-27/README.md)). `minimum_reachable` now passes, and nothing regressed. Of the 12 failed attempts, 7 were the judge misreading the conduct rule, which has since been reworded and checked against known-bad calls. 4 were agent weaknesses: ignoring a pushed item, inventing a delivery fee of 0, and asking for dishes outside its brief. 1 was the simulated restaurant hanging up. The agent weaknesses were fixed and re-tested live, with transcripts read by hand. A judged re-run waits for Groq's daily token budget. |
 | Latency (end of speech to bot speaking) | Median 2.73 s, P90 3.64 s (n=28, bot on Groq, audio runs) |
 | Local LLM (Ollama, `qwen3:8b`) | Good as the simulated restaurant (2 wrong-total slips in 7 calls, never hung up early). Not reliable as the bot (it invented prices) or the judge. |
-| Unit tests | 3557 passing |
+| Unit tests | 3943 passing |
 
 Full write-up, with every number linked to its evidence: [docs/results-v1.md](docs/results-v1.md).
 
@@ -507,6 +514,10 @@ The eval tools in `order_agent/evaltools` sit beside these layers.
 | `order_agent/model/spoken_numbers.py` | Model | Every amount a line of speech could mean (digits, with Pakistani grouping "1,50,000" too; number words, lakh/crore, "two and a half lakh"); domain-free |
 | `order_agent/model/rules.py` | Model | The rules engine; every tool call is checked here |
 | `order_agent/model/report.py` | Model | The per-call report (JSON and plain-English summary) |
+| `order_agent/model/package.py` | Model | Spec 023: a business folder's header (`id`, `kind`, `job`, `capabilities`), read the same way for every job; `read_model` reads one YAML file with plain errors |
+| `order_agent/model/practice.py` | Model | Spec 023: a front-desk business: its practice (doctors, services, fees, weekly hours, address, emergency number) and policies, read and checked; doctors and services found by the words people use |
+| `order_agent/model/slots.py` | Model | Spec 023: free appointment times from a doctor's hours, the service's length, busy times, the notice and the days ahead, in the practice's zone; `why_not` gives the plain reason a time cannot be booked |
+| `order_agent/model/phone_numbers.py` | Model | Spec 023: a Pakistani mobile number as said or written ("oh three double oh ...") in one form (`+923...`), its digit-by-digit reading and its masked form |
 | `order_agent/model/vertical.py` | Model | Spec 015: a vertical package (`vertical.yaml`, the catalogue, the policies) read and checked with plain errors; items found by name; opening hours in the shop's time zone ("00:00 to 00:00" is all day) |
 | `order_agent/controller/job.py` | Controller | The `Job` interface (what a call is for: words, tool checks, report), `Opening` and `OnceLine` (spec 011) |
 | `order_agent/controller/session.py` | Controller | `CallSession`: one conversation, independent of the channel and of the job (timers, transcript, report written once, end-of-call order) |
@@ -518,7 +529,7 @@ The eval tools in `order_agent/evaltools` sit beside these layers.
 | `order_agent/shops/store.py` | Shops (spec 021) | `ShopStore`: the shops the admin panel edits, one package folder each in `ORDER_AGENT_SHOPS_DIR`; `create`, `read`, `save` (the whole package checked as the agent checks it at start, then written with `os.replace`; a stale save is refused), `history` (the last 10 menus), `restore`; item ids kept, new ones made from the name |
 | `order_agent/shops/accounts.py` | Shops (spec 021) | `Accounts`: the admin from the settings, owners in each shop's `access.yaml` as scrypt hashes; one-time passwords for new owners; `Lockout` pauses a user name for 15 minutes after five misses |
 | `order_agent/shops/sessions.py` | Shops (spec 021) | `Sessions`: a signed (HMAC-SHA256), expiring session holding the user, role, shop and a password stamp; nothing stored on the server |
-| `order_agent/jobs/registry.py` | Jobs | `JobRegistry`: the jobs a call page offers (`JobDescriptor`: title, pre-call page data, request parsing with plain refusals, job factory) and `CallRequest` (job, choice, fields); the restaurant entry uses `restaurant_for_page` and `menu_request` |
+| `order_agent/jobs/registry.py` | Jobs | `JobRegistry`: the jobs a call page offers (`JobDescriptor`: title, pre-call page data, request parsing with plain refusals, job factory) and `CallRequest` (job, choice, fields); the restaurant entry uses `restaurant_for_page` and `menu_request`; spec 023's front desk offers each business folder, checks at start that every folder's job exists and can be made, and without the head's connectors uses a calendar kept in memory |
 | `order_agent/jobs/restaurant_order/call.py` | Restaurant job | `CallController`: the restaurant call's old public API, now `CallSession` + `RestaurantOrderJob` |
 | `order_agent/jobs/restaurant_order/job.py` | Restaurant job | `RestaurantOrderJob`: the restaurant call's words, tool checks (incl. the same-turn repeat guard), "Okay." policy, goodbye lines and report |
 | `order_agent/jobs/restaurant_order/lines.py` | Restaurant job | The goodbye lines (each said at most once), the outcome each ends the call with, and the speech filter with them (`SpokenTextGuard`, one callback per line) |
@@ -534,9 +545,21 @@ The eval tools in `order_agent/evaltools` sit beside these layers.
 | `order_agent/jobs/help_line/tools.py` | Help-line job | `lookup_menu` (answers from the restaurant file, records each lookup) and `end_call` (only after the caller said goodbye; outcome `answered`) |
 | `order_agent/jobs/help_line/guard.py` | Help-line job | The spoken-price guard (the job's `spoken_text` hook): drops a sentence with an amount not in the restaurant file |
 | `order_agent/jobs/help_line/report.py` | Help-line job | `HelpLineReport` and `Lookup`, the text summary and the page's result card |
+| `order_agent/jobs/capabilities/agreement.py` | Capabilities | Spec 015 research R3, shared since spec 023: `is_clear_yes`, `says_done`, `takes_back` (a clear yes to a read-back, "that's all", a yes taken back) |
+| `order_agent/jobs/capabilities/claims.py` | Capabilities | Spec 023: whether a sentence claims something was done ("you're booked") or promises it ("you'll get a WhatsApp", "they can call you back"), judged clause by clause; used by the guards that keep such words until they are true |
+| `order_agent/jobs/capabilities/connectors.py` | Capabilities | Spec 023: the `Calendar` and `Messenger` connectors (answers `done`, `failed` or `unknown`), `Appointment`, `DeskConnectors`, and in-memory stand-ins for tests, evals and a server without keys |
 | `order_agent/jobs/capabilities/base.py` | Capabilities | Spec 015: the `Capability` interface, `ConfirmedOrder` and `OrderLine` (what the website receives), `SubmitResult` and `OrderConnector`, `read_answer` (the website's answer: added, failed or unknown) |
 | `order_agent/jobs/capabilities/catalog.py` | Capabilities | `catalog`: `find_item` (an item's description, sizes and prices, a section, the toppings, or the whole catalogue; never refused) |
 | `order_agent/jobs/capabilities/ordering.py` | Capabilities | `ordering`: `set_item` (with toppings; after "that's all" its answer carries the read-back; the same pizza with other toppings from a later turn is asked about), `read_back`, `submit_order`, the order's states and `is_clear_yes`; checks the menu, sizes, toppings and their limit, quantity limit, read-back, yes and send-once policies |
+| `order_agent/jobs/capabilities/appointments.py` | Capabilities | Spec 023: `appointments`: `free_times`, `prepare_booking`, `read_back`, `save` (the time checked again first; the calendar's answer told truthfully; the caller's WhatsApp message after; no answer: unconfirmed, the staff told, never retried), one new booking per call, no "booked"/"sent" claim before it is true |
+| `order_agent/jobs/capabilities/care_safety.py` | Capabilities | Spec 023: `care_safety` (no tools): the folder's emergency words put the emergency line in front of the next reply; a sentence with a medicine dose is not spoken |
+| `order_agent/jobs/capabilities/staff_handover.py` | Capabilities | Spec 023: `staff_handover`: `pass_to_staff` sends the caller's name, number and question to the staff's WhatsApp; "someone will call you back" only once it was sent, else the business's phone number |
+| `order_agent/jobs/capabilities/practice_info.py` | Capabilities | Spec 023: `practice_info` (a provider's days, hours, fee and services; a service; the desk's hours, address, phone, all fees; "not in the information" otherwise) |
+| `order_agent/jobs/capabilities/registry.py` | Capabilities | Spec 023: the front desk's capabilities by name (`DESK_CAPABILITIES`), built from the business, its connectors and the clock; the optional members a front-desk capability may have |
+| `order_agent/jobs/front_desk/__init__.py` | Front desk job | Spec 023: the front desk package |
+| `order_agent/jobs/front_desk/job.py` | Front desk job | `FrontDeskJob` (spec 023): whatever capabilities a business folder lists, the policy check at start, the greeting as an automated assistant, the call limit, the closing line, each capability's sentence checks and reply prefixes, a "One moment." while slow tools run |
+| `order_agent/jobs/front_desk/guard.py` | Front desk job | `MoneyGuard`: a money sentence with an amount that is not one of the business's fees is not spoken; times, dates and phone numbers are not judged |
+| `order_agent/jobs/front_desk/report.py` | Front desk job | `FrontDeskReport` (the outcome, each capability's part, refused tool calls, sentences not spoken), the summary and the page's card |
 | `order_agent/jobs/talk_to_order/job.py` | Talk-to-order job | `TalkToOrderJob` (spec 015): the package's capabilities combined, opening hours, the call limit, the policy check at start (FR-013), the closing and time-limit lines, a short "Okay." while a customer turn's order tools run |
 | `order_agent/jobs/talk_to_order/guard.py` | Talk-to-order job | What may be said: no amount the package does not hold, no discount, no "it's in your cart" before the website said so |
 | `order_agent/jobs/talk_to_order/report.py` | Talk-to-order job | `TalkToOrderReport` (the order, its state, the website's answer, refused tool calls), the summary and the page's card |
@@ -579,6 +602,7 @@ The eval tools in `order_agent/evaltools` sit beside these layers.
 | `order_agent/heads/livekit/callbacks.py` | LiveKit head | `WebAppCallbacks`: the agent tells the web app a call started (once, before the job is accepted; only a 200 lets the call start) and ended (retried 3 times), on `ORDER_AGENT_WEB_URL` with the shared `ORDER_AGENT_INTERNAL_TOKEN` header, 3 s per request, so the one-call slot spans both stacks |
 | `order_agent/heads/livekit/admin.py` | LiveKit head (web app side) | Spec 021: the admin panel at `/admin` and its JSON API under `/api/admin` (contracts/admin-api.md): sign in, shops, menus, history, owners; every change JSON from our own address, an HttpOnly SameSite=Strict session cookie, an owner sees only their shop |
 | `order_agent/heads/livekit/web.py` | LiveKit head (web app side) | Served by the existing web app, plain ASGI and only `livekit.api`: `POST /api/livekit/join` (JSON only, else 415) checks the call request with the job registry, takes the one `CALL_SLOT` shared with the Pipecat page, creates the call's room and the agent's dispatch (the call request as metadata) and returns a 60 s join pass for that one room (no data publishing, except a talk-to-order page, which answers the agent's add-to-cart request); the reservation frees the slot if the agent does not start the call within 20 s (room deleted) and, without a call-end, ends the call (room deleted, then slot freed) after two room checks in a row (every 60 s from 60 s after call-start) find no room, no agent or no caller, or 30 minutes after call-start in any case; a call-end frees the slot and deletes a browser call's room, so its page hears that the call is over; also the page at `/livekit` (its files only, vendored client), the demo shop page `/shop/<id>` with `/shop-files/` (its own cart and the talk-to-order `widget.js`, spec 015) and `GET /api/shop/<id>` (the shop's menu and prices), `GET /api/livekit/jobs` (each job's pre-call panel from the registry) and the agent's `POST /internal/livekit/call-start` and `call-end` (shared token, compared in constant time; anything through the proxy is refused), all registered by `bot.py` next to the unchanged Pipecat page |
+| `order_agent/heads/livekit/desk.py` | LiveKit head | Spec 023: the front desk's real connectors: `GoogleCalendar` (a service account's token; the agent's events marked with private properties, anything else a block for everyone even when marked Free; an unreadable event is no free time; every page read; a cancellation cancels the event) and `WhatsAppMessenger` (Cloud API text messages); Google or Meta saying no is failed, no answer or a server error while saving unknown; `FileCalendar`, the stand-in kept in a JSON file when a business has no Google Calendar (each call's process sees the same bookings); `desk_view` gives a front-desk call what its settings allow; `setup_note` says so at start |
 | `order_agent/heads/livekit/cart.py` | LiveKit head | Spec 015: `RpcCart`, the talk-to-order connector: asks the caller's page by RPC (`order-agent.add_to_cart`) to add a confirmed order; added, failed, or unknown on any error or timeout; before a read-back, `cart_items` asks the page what the cart already holds (`order-agent.cart_items`, FR-021; unclear is `None`, never an empty cart); `connector_view` gives it to a talk-to-order call's job |
 | `order_agent/heads/livekit/server.py` | LiveKit head | The agent server: one entrypoint, explicit dispatch to its own name only (`ORDER_AGENT_LIVEKIT_NAME`, default `order-agent`), one idle process that loads Whisper, Kokoro, Silero VAD and the turn detector once; a job request is accepted only after the web app's call-start says it is the current call (if the accept then fails, or call-start got no clear answer, call-end is posted at once); the entrypoint builds the job from the dispatch metadata (the call request; a SIP rule could set the same), wires the session, bridge, hooks, latency lines and result card, waits up to 60 s for the caller; every ending writes a `call_dropped` report if none exists and posts call-end with the outcome and report file name |
 | `order_agent/heads/livekit/live_session.py` | LiveKit head | One call on a live room: the `AgentSession` and everything wired to it, shared by browser and phone calls, and the browser call's start |
@@ -666,11 +690,13 @@ talk_to_order_eval.py  the scripted talk-to-order orders on Gemini (evals/talk_t
 order_agent/
   model/               pure rules and data: brief, matching, rules engine, report
   controller/          one call, no framework: CallSession, the Job interface, nudges, speech filter
-  jobs/registry.py     the jobs a call page offers (restaurant order, help line, talk to order): page data, request parsing, job factory
+  jobs/registry.py     the jobs a call page offers (restaurant order, help line, talk to order, front desk): page data, request parsing, job factory
   jobs/restaurant_order/ the restaurant call: CallController, tool dispatch, prompt, goodbye lines, report
   jobs/help_line/       the restaurant help line (answering role): menu lookup tool, spoken-price guard, report
-  jobs/capabilities/   parts jobs share, with no shop's words (spec 015): catalog (find_item), ordering (the order and its yes)
+  jobs/capabilities/   parts jobs share, with no shop's words (spec 015): catalog (find_item), ordering (the order and its yes);
+                       spec 023: practice_info, appointments, staff_handover, care_safety, and the calendar and WhatsApp connectors
   jobs/talk_to_order/  a website customer's order (spec 015): the job, its speech guard and report
+  jobs/front_desk/     a business's phone line (spec 023): whatever capabilities its folder lists, its money guard and report
   heads/shared/        helpers both speech heads use: call slot, call request, hearing checks, clauses, Gemini probe
   heads/voice/         Pipecat voice head: pipeline, event bridge, LLM factory
   heads/http_api/      FastAPI head for local use: app, schemas, in-memory sessions
@@ -684,7 +710,7 @@ order_agent/
 briefs/                order briefs
 evals/                 scenarios, expected outcomes, model configs, committed evidence
 specs/                 feature spec, plan, tasks and contracts (specs/001-headless-mvc/); .specify/ holds the spec tooling
-verticals/             a shop's package: menu, fees, hours and policies (the demo pizza shop), used by talk to order
+verticals/             a business's folder: the demo pizza shop (talk to order) and the demo clinic (front desk)
 docs/                  start-here.md (a reviewer's tour), design spec, implementation plan, results write-up
 spike/                 early go/no-go experiment (kept as evidence)
 tests/                 unit tests
@@ -722,7 +748,7 @@ Planned, **not built yet**:
 2. **Compare LiveKit and Pipecat.** Run the same scenarios on both, compare correct orders, reply times and failures, then decide whether to keep both.
 3. **Ready for real phone numbers** ([spec 014, PR #18](https://github.com/Saifullah1999Pk/ai-receptionist/pull/18), draft): better voicemail detection, a private handover to staff with a hold sound, then calls to real numbers. The last step waits for decisions on the phone company, spending and who may be called.
 4. **Urdu and mixed Urdu-English** conversations.
-5. **One small job outside restaurants**, such as clinic appointment requests, to find out how much of the core is really reusable.
+5. **More of the front desk** (spec 023 is built: a clinic, and a dentist from files alone): the live check with Google Calendar and WhatsApp, then a real phone number or WhatsApp calls, reminders that patients answer, editing a practice in the admin panel, and agreed privacy rules before any real patient.
 
 ## Contributing
 

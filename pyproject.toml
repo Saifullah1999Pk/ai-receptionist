@@ -11,6 +11,7 @@ dependencies = [
     "uvicorn==0.54.0",
     "livekit-agents[google,silero]==1.9.1",
     "livekit-api==2.0.1",
+    "google-auth",  # the clinic's Google Calendar (spec 023); already installed with livekit-agents[google]
 ]
 
 [dependency-groups]

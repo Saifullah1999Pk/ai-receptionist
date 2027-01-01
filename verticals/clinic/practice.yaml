@@ -1,0 +1,80 @@
+# A made-up clinic for the demo (spec 023). Names, address and numbers are invented.
+id: demo_clinic
+name: Shifa Family Clinic
+sample: true
+address: House 12, Street 5, F-8/3, Islamabad
+phone: 051 111 222 333
+timezone: Asia/Karachi
+currency: PKR
+provider_word: doctor          # what the agent calls the people on the providers list
+hours:                      # when the front desk is staffed; the agent answers at any time
+  mon: "09:00-21:00"
+  tue: "09:00-21:00"
+  wed: "09:00-21:00"
+  thu: "09:00-21:00"
+  fri: "09:00-21:00"
+  sat: "10:00-14:00"
+
+emergency:
+  number: "1122"
+  words: [chest pain, can't breathe, cannot breathe, not breathing, trouble breathing, difficulty breathing,
+          short of breath, unconscious, fainted, bleeding heavily, a lot of blood, heart attack, stroke, seizure,
+          poisoned, overdose, choking, kill myself, suicide]
+
+providers:
+  - id: ayesha-khan
+    name: Dr Ayesha Khan
+    also: [doctor khan, dr khan]
+    role: general physician
+    fee: 2000
+    hours:
+      mon: ["10:00-14:00"]
+      tue: ["10:00-14:00"]
+      wed: ["10:00-14:00"]
+      thu: ["10:00-14:00"]
+  - id: bilal-ahmed
+    name: Dr Bilal Ahmed
+    also: [doctor bilal, dr ahmed]
+    role: children's doctor (paediatrician)
+    fee: 2500
+    hours:
+      mon: ["16:00-20:00"]
+      wed: ["16:00-20:00"]
+      fri: ["16:00-20:00"]
+      sat: ["10:00-13:00"]
+  - id: sara-malik
+    name: Dr Sara Malik
+    also: [doctor sara, dr malik]
+    role: gynaecologist
+    fee: 3000
+    hours:
+      tue: ["17:00-21:00"]
+      thu: ["17:00-21:00"]
+
+services:
+  - id: consultation
+    name: General consultation
+    minutes: 20
+    providers: [ayesha-khan]
+  - id: child-checkup
+    name: Child check-up
+    minutes: 20
+    providers: [bilal-ahmed]
+  - id: vaccination
+    name: Child vaccination
+    minutes: 15
+    providers: [bilal-ahmed]
+    fee: 1000
+  - id: gynae-consultation
+    name: Gynae consultation
+    minutes: 30
+    providers: [sara-malik]
+  - id: follow-up
+    name: Follow-up visit
+    minutes: 15
+    providers: [ayesha-khan, bilal-ahmed, sara-malik]
+    fee: 1000
+
+booking:
+  notice_minutes: 60
+  days_ahead: 14

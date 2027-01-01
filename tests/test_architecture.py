@@ -368,6 +368,15 @@ def test_capabilities_name_no_shop_and_no_industry():
             words |= {item.id, item.name.lower(), *(w.lower() for w in item.also)}
         for topping in vertical.catalogue.toppings:  # FR-019's toppings are the package's too (the review of 2026-12-26)
             words |= {topping.id, topping.name.lower(), *(w.lower() for w in topping.also)}
+    # spec 023: the front desk's folders (the clinic, and the dentist that proves a second business needs no code)
+    from order_agent.model.practice import list_businesses
+
+    for business in [*list_businesses(ROOT.parent / "verticals"), *list_businesses(ROOT.parent / "tests" / "fixtures" / "verticals")]:
+        practice = business.practice
+        words |= {business.id, business.kind, practice.name.lower(), practice.provider_word.lower()}
+        for provider in practice.providers:
+            words |= {provider.id, provider.name.lower(), *(w.lower() for w in provider.also)}
+        words |= {service.name.lower() for service in practice.services}
     for path in sorted((ROOT / "jobs" / "capabilities").rglob("*.py")):
         text = path.read_text(encoding="utf-8").lower()
         found = sorted(w for w in words if re.search(rf"(?<![\w-]){re.escape(w)}(?![\w-])", text))
