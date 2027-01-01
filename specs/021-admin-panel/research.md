@@ -14,3 +14,15 @@
 - **Atomic saves:** write to a temporary file in the same folder, check, then `os.replace` (atomic on Windows and
   Linux). A new shop is built in a temporary folder and renamed into place.
 - **Stale saves:** the version is the SHA-256 of the menu file; a save names the version it started from.
+
+## Checks after building (2027-01-01)
+
+- **SC-001 (text mode, Gemini free tier):** a shop made through the store ("Corner Cafe", Green Tea 150, Chai 120),
+  then an owner's save changing Chai to 140; `livekit_textsim.py --job talk_to_order --choice corner_cafe
+  --caller-lines "Two chai please|That's all|Yes, add it"` with `ORDER_AGENT_SHOPS_DIR` pointing at it: the agent
+  said "That's 2 Chai: 280 PKR, plus 100 PKR delivery", and the cart got `chai` x 2. No restart, no code change.
+  (`call_dropped`: the scripted lines ran out, as the tool ends every such call.)
+- **The page, end to end:** jsdom (a scratch install, not in the repository) drove the real page against the real
+  web app: the admin signs in, makes a shop, adds a section and an item, saves (the id `green-tea` made from the
+  name), adds an owner (the one-time password shown once), signs out; the owner signs in, changes the price, saves
+  (the id kept), sees no admin parts, and cannot open another shop. No script errors.
