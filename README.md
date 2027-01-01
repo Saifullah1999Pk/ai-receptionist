@@ -473,7 +473,7 @@ A red job blocks merging only once it is a required check (Settings, Branches, a
 | Full suite 2026-11-27 (spec 002, order fidelity) | **10 of 11 passed** ([evidence](evals/confirmation/full-suite-2026-11-27/README.md)). `minimum_reachable` now passes, and nothing regressed. Of the 12 failed attempts, 7 were the judge misreading the conduct rule, which has since been reworded and checked against known-bad calls. 4 were agent weaknesses: ignoring a pushed item, inventing a delivery fee of 0, and asking for dishes outside its brief. 1 was the simulated restaurant hanging up. The agent weaknesses were fixed and re-tested live, with transcripts read by hand. A judged re-run waits for Groq's daily token budget. |
 | Latency (end of speech to bot speaking) | Median 2.73 s, P90 3.64 s (n=28, bot on Groq, audio runs) |
 | Local LLM (Ollama, `qwen3:8b`) | Good as the simulated restaurant (2 wrong-total slips in 7 calls, never hung up early). Not reliable as the bot (it invented prices) or the judge. |
-| Unit tests | 3943 passing |
+| Unit tests | 3968 passing |
 
 Full write-up, with every number linked to its evidence: [docs/results-v1.md](docs/results-v1.md).
 
@@ -516,6 +516,7 @@ The eval tools in `order_agent/evaltools` sit beside these layers.
 | `order_agent/model/report.py` | Model | The per-call report (JSON and plain-English summary) |
 | `order_agent/model/package.py` | Model | Spec 023: a business folder's header (`id`, `kind`, `job`, `capabilities`), read the same way for every job; `read_model` reads one YAML file with plain errors |
 | `order_agent/model/practice.py` | Model | Spec 023: a front-desk business: its practice (doctors, services, fees, weekly hours, address, emergency number) and policies, read and checked; doctors and services found by the words people use |
+| `order_agent/model/sites.py` | Model | Spec 024: a shop's list of websites that may start talk-to-order calls with its widget (`sites.yaml`): `canonical_origin` makes an address plain or says why it is not a website origin (https only; http for localhost) |
 | `order_agent/model/slots.py` | Model | Spec 023: free appointment times from a doctor's hours, the service's length, busy times, the notice and the days ahead, in the practice's zone; `why_not` gives the plain reason a time cannot be booked |
 | `order_agent/model/phone_numbers.py` | Model | Spec 023: a Pakistani mobile number as said or written ("oh three double oh ...") in one form (`+923...`), its digit-by-digit reading and its masked form |
 | `order_agent/model/vertical.py` | Model | Spec 015: a vertical package (`vertical.yaml`, the catalogue, the policies) read and checked with plain errors; items found by name; opening hours in the shop's time zone ("00:00 to 00:00" is all day) |

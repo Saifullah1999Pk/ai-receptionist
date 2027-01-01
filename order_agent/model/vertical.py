@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from order_agent.model.matching import normalise
+from order_agent.model.sites import SITES_FILE, Sites
 from order_agent.model.package import DEFAULT_JOB, PackageError, package_folders, read_header, read_model
 
 _ITEM_ID = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -319,6 +320,7 @@ class Vertical(BaseModel):
     catalogue: Catalogue
     policies: Policies
     folder: Path
+    allowed_sites: tuple[str, ...] = ()  # spec 024: websites that may start calls with the widget
 
 
 def _read(folder: Path, name: str, model: type[BaseModel]) -> Any:
@@ -333,8 +335,9 @@ def load_vertical(folder: Path) -> Vertical:
     if catalogue.id != package.id:
         raise VerticalError(f"{folder.name}/{package.catalogue}: id {catalogue.id!r} is not the package's id "
                             f"{package.id!r}")
+    sites = _read(folder, SITES_FILE, Sites).allowed_sites if (folder / SITES_FILE).is_file() else ()
     return Vertical(id=package.id, kind=package.kind, capabilities=package.capabilities, catalogue=catalogue,
-                    policies=policies, folder=folder)
+                    policies=policies, folder=folder, allowed_sites=sites)
 
 
 def list_verticals(root: Path = Path("verticals")) -> list[Vertical]:

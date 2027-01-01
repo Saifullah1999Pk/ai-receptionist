@@ -4,11 +4,11 @@ Each task: write the tests, see them fail, write the code, see everything pass, 
 
 ## Phase 1: The list (foundational)
 
-- [ ] T001 `tests/test_sites.py` (RED): `canonical_origin` (FR-001 and the edge cases: trailing slash, capitals,
+- [x] T001 `tests/test_sites.py` (RED): `canonical_origin` (FR-001 and the edge cases: trailing slash, capitals,
   ports, localhost, a path, `http://` elsewhere, look-alike hosts), `Sites` (at most 20, duplicates folded), and
   `load_vertical` reading `sites.yaml` (absent: empty; broken: a `VerticalError` naming the file); then
   `order_agent/model/sites.py` and `order_agent/model/vertical.py` (GREEN).
-- [ ] T002 `tests/test_sites.py` (RED): `JobRegistry.shop_sites` and `any_shop_site` for samples and the shops
+- [x] T002 `tests/test_sites.py` (RED): `JobRegistry.shop_sites` and `any_shop_site` for samples and the shops
   folder, a change seen on the next call (FR-007); then `order_agent/jobs/registry.py` (GREEN).
 
 ## Phase 2: User Stories 1 and 2 - listed sites start calls, others are refused (P1)
