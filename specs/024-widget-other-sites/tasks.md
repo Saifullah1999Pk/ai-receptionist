@@ -31,7 +31,7 @@ Each task: write the tests, see them fail, write the code, see everything pass, 
 
 ## Phase 5: The guide, the test page, polish
 
-- [ ] T006 `docs/widget.md` (FR-009), `examples/other-site/index.html` (FR-010), `docs/admin-panel.md`, README
+- [x] T006 `docs/widget.md` (FR-009), `examples/other-site/index.html` (FR-010), `docs/admin-panel.md`, README
   (what works, the module map, the count); the jsdom check on a second port (SC-001), written down in research.md.
 - [ ] T007 Full suite; secrets scan; push; pull request; review; fixes. No merge without Saif's OK.
 

@@ -93,6 +93,7 @@ Checks added since then are stricter. For example, the agent must now also give 
 | Restaurant help line, in the browser or by SIP phone | Works (LiveKit) |
 | Talk to order on a demo shop page (spec 015, stages 0-2) | Built and tested offline and in LiveKit's text mode; see [research.md](specs/015-talk-to-order/research.md) for the live checks |
 | A clinic's front desk: answers, bookings in Google Calendar, WhatsApp messages (spec 023) | Built and tested offline and in LiveKit's text mode; the real Google Calendar and WhatsApp wait for the demo's test accounts ([docs/clinic.md](docs/clinic.md)) |
+| The talk-to-order widget on a shop's own website (spec 024) | Built and tested offline, and in a real browser from another address against a local web app ([docs/widget.md](docs/widget.md)); not deployed |
 | Shops and their menus in an admin panel (spec 021) | Built; tested offline, in text mode and end to end in a browser stand-in; not deployed. See [docs/admin-panel.md](docs/admin-panel.md) |
 | Calling a SIP phone, with retries and voicemail detection | Works, tested with a scripted robot phone (LiveKit) |
 | Handing a caller over to staff | Works, basic: no hold sound, and staff cannot decline |
@@ -712,6 +713,7 @@ briefs/                order briefs
 evals/                 scenarios, expected outcomes, model configs, committed evidence
 specs/                 feature spec, plan, tasks and contracts (specs/001-headless-mvc/); .specify/ holds the spec tooling
 verticals/             a business's folder: the demo pizza shop (talk to order) and the demo clinic (front desk)
+examples/other-site/  a shop's own website with the widget, written from docs/widget.md (spec 024)
 docs/                  start-here.md (a reviewer's tour), design spec, implementation plan, results write-up
 spike/                 early go/no-go experiment (kept as evidence)
 tests/                 unit tests
