@@ -38,6 +38,15 @@ LAYERS = {
                      "order_agent.jobs.capabilities"),
         "forbidden": _THIRD_PARTY_BANNED + ("order_agent.heads", "order_agent.evaltools", "order_agent.config"),
     },
+    "shops": {
+        # spec 021: the shops the admin panel edits, their sign-ins and sessions; checked by building the talk-to-order
+        # job, as the agent does at start. Paths and settings are passed in: no config, no web, no head. loguru: a
+        # broken owners file is logged and skipped, as the job registry logs a broken shop.
+        "third_party": {"yaml", "loguru"},
+        "internal": ("order_agent.model", "order_agent.jobs", "order_agent.shops"),
+        "forbidden": tuple(m for m in _THIRD_PARTY_BANNED if m != "loguru")
+        + ("order_agent.controller", "order_agent.heads", "order_agent.evaltools", "order_agent.config"),
+    },
     "heads/shared": {
         # Helpers both speech heads use (spec 011): no framework, no web stack.
         "third_party": {"google", "loguru", "numpy"},
@@ -52,7 +61,7 @@ LAYERS = {
         "third_party": {"livekit", "google", "loguru", "numpy", "faster_whisper", "kokoro_onnx", "aiohttp", "dotenv",
                         "voiceregress"},
         "internal": ("order_agent.model", "order_agent.controller", "order_agent.jobs", "order_agent.config",
-                     "order_agent.heads.shared", "order_agent.heads.livekit"),
+                     "order_agent.heads.shared", "order_agent.heads.livekit", "order_agent.shops"),
         "forbidden": ("pipecat", "fastapi", "starlette", "uvicorn", "order_agent.heads.voice",
                       "order_agent.heads.http_api", "order_agent.evaltools")
         + _HEAD_NARROWING,

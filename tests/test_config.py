@@ -1,4 +1,5 @@
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 
@@ -228,3 +229,21 @@ def test_none_turns_the_more_models_off_in_any_case(monkeypatch, text):
     _clean(monkeypatch)
     monkeypatch.setenv("ORDER_AGENT_MORE_MODELS", text)
     assert load_settings().more_models == ()
+
+
+def test_the_admin_panels_settings(monkeypatch):
+    """Spec 021: where shops live, the admin's sign-in and the session secret; the secrets are never shown."""
+    _clean(monkeypatch)
+    for name in ("ORDER_AGENT_SHOPS_DIR", "ORDER_AGENT_ADMIN_USER", "ORDER_AGENT_ADMIN_PASSWORD", "ORDER_AGENT_SESSION_SECRET"):
+        monkeypatch.delenv(name, raising=False)
+    s = load_settings()
+    assert s.shops_dir == Path("shops") and s.admin_user is None and s.admin_password is None and s.session_secret is None
+    monkeypatch.setenv("ORDER_AGENT_SHOPS_DIR", "data/shops")
+    monkeypatch.setenv("ORDER_AGENT_ADMIN_USER", "admin")
+    monkeypatch.setenv("ORDER_AGENT_ADMIN_PASSWORD", "a-long-admin-password")
+    monkeypatch.setenv("ORDER_AGENT_SESSION_SECRET", "x" * 40)
+    s = load_settings()
+    assert (s.shops_dir, s.admin_user, s.admin_password, s.session_secret) == (
+        Path("data/shops"), "admin", "a-long-admin-password", "x" * 40)
+    assert "a-long-admin-password" not in repr(s) and "x" * 40 not in repr(s)
+

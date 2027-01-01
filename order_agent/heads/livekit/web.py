@@ -40,6 +40,7 @@ from typing import Any, Literal
 from livekit import api
 from loguru import logger
 
+from order_agent.heads.livekit.admin import AdminPanel, register_admin
 from order_agent.config import Settings, load_settings
 from order_agent.heads.livekit.phone.phones import PhonesError, SavedPhone, find_phone, load_phones
 from order_agent.heads.livekit.phone.records import HANDED_OVER, PhoneRecord, PhoneRecords
@@ -1057,7 +1058,7 @@ def _recover_after_start(app, calls: LiveKitCalls) -> None:
 
 
 def register_livekit(app, calls: LiveKitCalls | None = None, restaurants_dir: Path = Path("restaurants"),
-                     *, recover: bool = False) -> None:
+                     *, recover: bool = False, admin: AdminPanel | None = None) -> None:
     """Add the LiveKit page, its APIs and the agent's internal callbacks to a FastAPI app (the Pipecat runner's),
     once. The Pipecat page at / and /client/ are untouched; both stacks share CALL_SLOT. ``recover``: this is a real
     start, so phone calls an earlier web app left behind are hung up."""
@@ -1081,3 +1082,4 @@ def register_livekit(app, calls: LiveKitCalls | None = None, restaurants_dir: Pa
     add("/internal/livekit/phone-in", InternalPhoneIn(calls), methods=["POST"], include_in_schema=False)
     add("/internal/livekit/call-start", InternalCallStart(calls), methods=["POST"], include_in_schema=False)
     add("/internal/livekit/call-end", InternalCallEnd(calls), methods=["POST"], include_in_schema=False)
+    register_admin(app, admin or AdminPanel(_cached_settings()))  # spec 021: /admin and /api/admin
