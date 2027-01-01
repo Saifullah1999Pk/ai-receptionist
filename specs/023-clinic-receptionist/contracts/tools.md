@@ -4,7 +4,7 @@ Every tool call is checked in code; a refusal says why and what to try instead (
 
 | Capability | Tool | Arguments | Does |
 |---|---|---|---|
-| `practice_info` | `practice_info` | `query` | A doctor (days, hours, fee, speciality), a service (length, fee, doctors), `hours`, `address`, `phone`, `doctors`, `services`, or "not known here" |
+| `practice_info` | `practice_info` | `query` | A provider (days, hours, fee, role), a service (length, fee, providers), `hours`, `address`, `phone`, `providers`, `services`, or "not known here" |
 | `appointments` | `free_times` | `service`, `provider` (optional), `date` (`YYYY-MM-DD`, or `today`/`tomorrow`/a weekday) | Up to 6 free times that day, or the next days with any, or why none |
 | | `prepare_booking` | `service`, `provider`, `start` (`YYYY-MM-DDTHH:MM`), `name`, `phone` | Checks everything (FR-008); the pending new booking |
 | | `find_booking` | `phone`, `date` | This agent's bookings for that number that day: id, doctor, service, time |

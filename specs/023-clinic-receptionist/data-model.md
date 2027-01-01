@@ -27,14 +27,14 @@ are in the practice's time zone.
 | `provider_word` | what the people on `providers` are called (`doctor`, `dentist`, `stylist`); default `provider` |
 | `providers[]` | `id`, `name`, `role`, `fee` (Decimal > 0), `hours` (weekday to one or more `"HH:MM-HH:MM"`, no overlap), `also` (other words for the name) |
 | `services[]` | `id`, `name`, `minutes` (5-240), `providers` (ids that offer it, at least one, each a real provider), `fee` (optional; else the provider's fee) |
-
-The building blocks' code names no industry (the architecture test of spec 015 FR-012 forbids "doctor" and "clinic" in
-`jobs/capabilities/`): the folder says `doctors` as `providers` with `provider_word: doctor`, so a salon is the same
-folder with `provider_word: stylist`.
 | `booking.notice_minutes` | default 60 |
 | `booking.days_ahead` | default 14, 1-90 |
 
-Ids are unique within their list. A service may not name a doctor who does not exist.
+Ids are unique within their list. A service may not name a provider who does not exist.
+
+The building blocks' code names no industry (the architecture test of spec 015 FR-012 forbids "doctor" and "clinic" in
+`jobs/capabilities/`): the folder lists its doctors as `providers` with `provider_word: doctor`, so a salon is the same
+folder with `provider_word: stylist`.
 
 ## Front-desk policies (`policies.yaml`)
 
