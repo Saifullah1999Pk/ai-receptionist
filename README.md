@@ -455,7 +455,7 @@ A red job blocks merging only once it is a required check (Settings, Branches, a
 | Full suite 2026-11-27 (spec 002, order fidelity) | **10 of 11 passed** ([evidence](evals/confirmation/full-suite-2026-11-27/README.md)). `minimum_reachable` now passes, and nothing regressed. Of the 12 failed attempts, 7 were the judge misreading the conduct rule, which has since been reworded and checked against known-bad calls. 4 were agent weaknesses: ignoring a pushed item, inventing a delivery fee of 0, and asking for dishes outside its brief. 1 was the simulated restaurant hanging up. The agent weaknesses were fixed and re-tested live, with transcripts read by hand. A judged re-run waits for Groq's daily token budget. |
 | Latency (end of speech to bot speaking) | Median 2.73 s, P90 3.64 s (n=28, bot on Groq, audio runs) |
 | Local LLM (Ollama, `qwen3:8b`) | Good as the simulated restaurant (2 wrong-total slips in 7 calls, never hung up early). Not reliable as the bot (it invented prices) or the judge. |
-| Unit tests | 3457 passing |
+| Unit tests | 3458 passing |
 
 Full write-up, with every number linked to its evidence: [docs/results-v1.md](docs/results-v1.md).
 
@@ -520,6 +520,7 @@ The eval tools in `order_agent/evaltools` sit beside these layers.
 | `order_agent/jobs/help_line/tools.py` | Help-line job | `lookup_menu` (answers from the restaurant file, records each lookup) and `end_call` (only after the caller said goodbye; outcome `answered`) |
 | `order_agent/jobs/help_line/guard.py` | Help-line job | The spoken-price guard (the job's `spoken_text` hook): drops a sentence with an amount not in the restaurant file |
 | `order_agent/jobs/help_line/report.py` | Help-line job | `HelpLineReport` and `Lookup`, the text summary and the page's result card |
+| `order_agent/jobs/capabilities/agreement.py` | Capabilities | Spec 015 research R3, shared since spec 023: `is_clear_yes`, `says_done`, `takes_back` (a clear yes to a read-back, "that's all", a yes taken back) |
 | `order_agent/jobs/capabilities/base.py` | Capabilities | Spec 015: the `Capability` interface, `ConfirmedOrder` and `OrderLine` (what the website receives), `SubmitResult` and `OrderConnector`, `read_answer` (the website's answer: added, failed or unknown) |
 | `order_agent/jobs/capabilities/catalog.py` | Capabilities | `catalog`: `find_item` (an item's description, sizes and prices, a section, the toppings, or the whole catalogue; never refused) |
 | `order_agent/jobs/capabilities/ordering.py` | Capabilities | `ordering`: `set_item` (with toppings; after "that's all" its answer carries the read-back; the same pizza with other toppings from a later turn is asked about), `read_back`, `submit_order`, the order's states and `is_clear_yes`; checks the menu, sizes, toppings and their limit, quantity limit, read-back, yes and send-once policies |
