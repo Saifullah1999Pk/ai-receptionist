@@ -1,9 +1,9 @@
-"""The front desk's connectors (spec 023, contracts/connectors.md): the clinic's calendar and WhatsApp, as a
+"""The front desk's connectors (spec 023, contracts/connectors.md): a business's calendar and WhatsApp, as a
 capability sees them, and stand-ins that keep everything in memory for tests, evals and a server without keys.
 
 Every method is async and never raises: a broken connection is an ``unknown`` or ``failed`` answer. The capability
 waits at most the policies' ``answer_seconds``; no answer in time is ``unknown`` (FR-010). The real clients (Google
-Calendar, the WhatsApp Cloud API) are in ``heads/livekit/clinic.py``.
+Calendar, the WhatsApp Cloud API) are in ``heads/livekit/desk.py``.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ class Answer:
 class Appointment:
     id: str  # the calendar's id; "" before it is created
     business_id: str
-    doctor_id: str
+    provider_id: str
     service_id: str
     start: datetime
     end: datetime
@@ -50,7 +50,7 @@ class Appointment:
     status: Literal["booked", "confirmed", "cancelled"] = "booked"
 
     def busy(self) -> Busy:
-        return Busy(self.start, self.end, self.doctor_id)
+        return Busy(self.start, self.end, self.provider_id)
 
     def moved_to(self, start: datetime) -> Appointment:
         return replace(self, start=start, end=start + (self.end - self.start))
@@ -61,7 +61,7 @@ class Appointment:
 
 class Calendar(Protocol):
     async def busy(self, start: datetime, end: datetime) -> list[Busy] | Answer:
-        """Every busy time in [start, end): the agent's bookings (with their doctor) and the clinic's own blocks."""
+        """Every busy time in [start, end): the agent's bookings (with their provider) and the business's own blocks."""
         ...
 
     async def find(self, phone: str, start: datetime, end: datetime) -> list[Appointment] | Answer:

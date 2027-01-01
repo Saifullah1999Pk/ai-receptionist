@@ -68,7 +68,7 @@ def test_the_clinic_loads():
     assert (clinic.id, clinic.kind, clinic.job) == ("demo_clinic", "clinic", "front_desk")
     assert practice.name == "Shifa Family Clinic" and practice.sample and practice.currency == "PKR"
     assert practice.zone == KARACHI and practice.emergency.number == "1122"
-    khan = practice.doctor("ayesha-khan")
+    khan = practice.provider("ayesha-khan")
     assert khan.fee == Decimal(2000) and khan.hours["mon"] == ((time(10), time(14)),)
     assert practice.service("vaccination").fee == Decimal(1000) and practice.service("consultation").fee is None
     assert practice.fee_of("consultation", "ayesha-khan") == Decimal(2000)
@@ -81,20 +81,20 @@ def test_the_clinic_loads():
 
 def test_the_dentist_loads_from_files_alone():
     dentist = load_business(DENTIST)
-    assert dentist.kind == "dentist" and dentist.practice.doctor("omar-farooq").fee == Decimal(1500)
+    assert dentist.kind == "dentist" and dentist.practice.provider("omar-farooq").fee == Decimal(1500)
     assert dentist.capabilities == load_business(CLINIC).capabilities
 
 
 def test_doctors_and_services_are_found_by_the_words_people_use():
     practice = load_business(CLINIC).practice
-    assert [d.id for d in practice.find_doctors("Dr Khan")] == ["ayesha-khan"]
-    assert [d.id for d in practice.find_doctors("doctor bilal")] == ["bilal-ahmed"]
-    assert [d.id for d in practice.find_doctors("the gynaecologist")] == ["sara-malik"]
-    assert practice.find_doctors("Dr Smith") == []
+    assert [d.id for d in practice.find_providers("Dr Khan")] == ["ayesha-khan"]
+    assert [d.id for d in practice.find_providers("doctor bilal")] == ["bilal-ahmed"]
+    assert [d.id for d in practice.find_providers("the gynaecologist")] == ["sara-malik"]
+    assert practice.find_providers("Dr Smith") == []
     assert [s.id for s in practice.find_services("vaccination")] == ["vaccination"]
     assert [s.id for s in practice.find_services("a follow up")] == ["follow-up"]
-    assert practice.doctor("Dr Khan").id == "ayesha-khan"  # an id or a unique name
-    assert practice.doctor("nobody") is None
+    assert practice.provider("Dr Khan").id == "ayesha-khan"  # an id or a unique name
+    assert practice.provider("nobody") is None
 
 
 def test_a_doctors_working_hours_on_a_day_are_in_the_practices_zone():
@@ -119,13 +119,13 @@ def test_the_desk_hours_say_when_it_is_staffed():
     (lambda d: d.update(colour="blue"), "practice.yaml: colour: not a known field"),
     (lambda d: d.update(timezone="Mars/Olympus"), "practice.yaml: timezone"),
     (lambda d: d.update(currency="rupees"), "practice.yaml: currency"),
-    (lambda d: d["services"][0].update(doctors=["dr-nobody"]), "consultation names a doctor that does not exist: dr-nobody"),
-    (lambda d: d["doctors"].append(dict(d["doctors"][0])), "the doctor id ayesha-khan is used twice"),
-    (lambda d: d["doctors"][0]["hours"].update(mon=["10:00-14:00", "13:00-15:00"]), "overlap"),
-    (lambda d: d["doctors"][0]["hours"].update(mon=["14:00-10:00"]), "ends before it starts"),
-    (lambda d: d["doctors"][0]["hours"].update(someday=["10:00-14:00"]), "someday"),
-    (lambda d: d["doctors"][0]["hours"].update(mon=["ten to two"]), "ten to two"),
-    (lambda d: d["doctors"][0].update(fee=0), "fee"),
+    (lambda d: d["services"][0].update(providers=["dr-nobody"]), "consultation names a provider that does not exist: dr-nobody"),
+    (lambda d: d["providers"].append(dict(d["providers"][0])), "the provider id ayesha-khan is used twice"),
+    (lambda d: d["providers"][0]["hours"].update(mon=["10:00-14:00", "13:00-15:00"]), "overlap"),
+    (lambda d: d["providers"][0]["hours"].update(mon=["14:00-10:00"]), "ends before it starts"),
+    (lambda d: d["providers"][0]["hours"].update(someday=["10:00-14:00"]), "someday"),
+    (lambda d: d["providers"][0]["hours"].update(mon=["ten to two"]), "ten to two"),
+    (lambda d: d["providers"][0].update(fee=0), "fee"),
     (lambda d: d["services"][0].update(minutes=3), "minutes"),
     (lambda d: d["emergency"].update(words=[]), "emergency.words"),
     (lambda d: d.update(id="other_clinic"), "id 'other_clinic' is not the package's id 'demo_clinic'"),

@@ -30,7 +30,7 @@ def test_the_doctors_hours_in_slots_of_the_services_length():
     slots = free_slots(PRACTICE, "ayesha-khan", "consultation", MONDAY, [], NOW)
     assert starts(slots)[:4] == ["10:00", "10:20", "10:40", "11:00"] and starts(slots)[-1] == "13:40"
     assert len(slots) == 12 and all(s.end - s.start == timedelta(minutes=20) for s in slots)
-    assert {(s.doctor_id, s.service_id) for s in slots} == {("ayesha-khan", "consultation")}
+    assert {(s.provider_id, s.service_id) for s in slots} == {("ayesha-khan", "consultation")}
 
 
 def test_booked_times_are_not_free():
@@ -116,23 +116,23 @@ def _random_busy(rng: random.Random, day: date) -> list[Busy]:
 
 
 def _breaks_a_rule(slot: Slot, busy: list[Busy], now: datetime) -> str | None:
-    hours = PRACTICE.working_hours(slot.doctor_id, slot.start.date())
+    hours = PRACTICE.working_hours(slot.provider_id, slot.start.date())
     if not any(start <= slot.start and slot.end <= end for start, end in hours):
         return "outside the doctor's hours"
     if slot.start < now + timedelta(minutes=PRACTICE.booking.notice_minutes):
         return "in the past or within the notice"
     if slot.start.astimezone(KARACHI).date() > now.astimezone(KARACHI).date() + timedelta(days=PRACTICE.booking.days_ahead):
         return "beyond the days ahead"
-    if any(b.doctor_id in ("", slot.doctor_id) and b.start < slot.end and slot.start < b.end for b in busy):
+    if any(b.provider_id in ("", slot.provider_id) and b.start < slot.end and slot.start < b.end for b in busy):
         return "over a busy time"
-    if slot.doctor_id not in PRACTICE.service(slot.service_id).doctors:
+    if slot.provider_id not in PRACTICE.service(slot.service_id).providers:
         return "a service the doctor does not do"
     return None
 
 
 def test_no_free_time_ever_breaks_a_rule_over_500_random_calendars():
     rng = random.Random(2027)
-    pairs = [(d, s.id) for s in PRACTICE.services for d in s.doctors]
+    pairs = [(d, s.id) for s in PRACTICE.services for d in s.providers]
     checked = 0
     for _ in range(500):
         now = at(MONDAY, 0) + timedelta(minutes=rng.randint(0, 20 * 24 * 60))

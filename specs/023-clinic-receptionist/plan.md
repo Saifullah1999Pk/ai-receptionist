@@ -77,7 +77,7 @@ ends only after the patient's goodbye, and writes a `FrontDeskReport` (FR-020). 
 end_call refusals, filler "Okay.") follow `TalkToOrderJob`'s tested patterns.
 
 **Registry and head.** `jobs/registry.py` gets a `front_desk` descriptor on the call page (FR-021): one choice per
-front-desk business, its doctors as a section, its address, phone and hours as facts. `heads/livekit/clinic.py`:
+front-desk business, its doctors as a section, its address, phone and hours as facts. `heads/livekit/desk.py`:
 `GoogleCalendar` and `WhatsAppMessenger` (aiohttp), and `desk_view(settings, business_id)`, which gives the real
 connectors when their settings are set, else one `MemoryCalendar` per business for the server's life and
 `NoMessenger`, with a warning in the log. `server.py` passes that view for a front-desk call, as it passes the cart
@@ -104,7 +104,7 @@ order_agent/jobs/capabilities/agreement.py, connectors.py, registry.py,
 order_agent/jobs/capabilities/ordering.py                                     (imports agreement; no behaviour change)
 order_agent/jobs/front_desk/__init__.py, job.py, report.py                   (new)
 order_agent/jobs/registry.py                                                  (front_desk descriptor)
-order_agent/heads/livekit/clinic.py                                           (new)
+order_agent/heads/livekit/desk.py                                           (new)
 order_agent/heads/livekit/server.py, order_agent/config.py                    (the view; settings)
 verticals/clinic/vertical.yaml, practice.yaml, policies.yaml                  (new)
 tests/fixtures/verticals/dentist/...                                          (new, files only)

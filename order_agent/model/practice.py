@@ -1,7 +1,7 @@
 """A front-desk business (spec 023): its folder's header, its practice details and its policies.
 
 ``load_business(folder)`` reads ``vertical.yaml`` (``job: front_desk``), the details file it names (a practice:
-doctors, services, fees, hours, address, emergency number) and the policies file, and checks them; any mistake raises
+providers, services, fees, hours, address, emergency number) and the policies file, and checks them; any mistake raises
 ``PracticeError`` with the folder, the file and the field named (FR-002), so a wrong file stops the agent from
 starting. Money is ``Decimal``. Times are in the practice's own time zone.
 
@@ -28,8 +28,8 @@ WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 DAY_NAMES = dict(zip(WEEKDAYS, ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")))
 _ID = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _RANGE = re.compile(r"^\s*([01]?\d|2[0-3]):([0-5]\d)\s*-\s*([01]?\d|2[0-3]):([0-5]\d)\s*$")
-# Words that say nothing about which doctor or service is meant
-_FILLER = frozenset({"dr", "doctor", "the", "a", "an", "with", "see", "sahab", "sahib", "madam", "sir", "appointment",
+# Words that say nothing about which provider or service is meant
+_FILLER = frozenset({"dr", "provider", "the", "a", "an", "with", "see", "sahab", "sahib", "madam", "sir", "appointment",
                      "for", "my", "to", "s", "please"})
 
 Range = tuple[time, time]
@@ -83,11 +83,11 @@ class Emergency(_Strict):
     words: tuple[str, ...] = Field(min_length=1)
 
 
-class Doctor(_Strict):
+class Provider(_Strict):
     id: str
     name: str = Field(min_length=1)
     also: tuple[str, ...] = ()
-    speciality: str = Field(min_length=1)
+    role: str = Field(min_length=1)
     fee: Decimal = Field(gt=0)
     hours: dict[str, tuple[Range, ...]]
 
@@ -96,14 +96,14 @@ class Doctor(_Strict):
     _hours = field_validator("hours", mode="before")(lambda cls, v: _weekly(v, several=True))
 
     def words(self) -> frozenset[str]:
-        return _words(self.name, *self.also, self.speciality)
+        return _words(self.name, *self.also, self.role)
 
 
 class Service(_Strict):
     id: str
     name: str = Field(min_length=1)
     minutes: int = Field(ge=5, le=240)
-    doctors: tuple[str, ...] = Field(min_length=1)
+    providers: tuple[str, ...] = Field(min_length=1)
     fee: Decimal | None = Field(default=None, gt=0)
 
     _id = field_validator("id")(lambda cls, v: _checked_id(v))
@@ -132,9 +132,10 @@ class Practice(_Strict):
     phone: str = Field(min_length=1)
     timezone: str
     currency: str = Field(pattern=r"^[A-Z]{3}$")
+    provider_word: str = Field(default="provider", min_length=1)  # what the people on ``providers`` are called: doctor, dentist
     hours: dict[str, tuple[Range, ...]] = Field(default_factory=dict)
     emergency: Emergency
-    doctors: tuple[Doctor, ...] = Field(min_length=1)
+    providers: tuple[Provider, ...] = Field(min_length=1)
     services: tuple[Service, ...] = Field(min_length=1)
     booking: Booking = Booking()
 
@@ -151,17 +152,17 @@ class Practice(_Strict):
 
     @model_validator(mode="after")
     def _references(self) -> Practice:
-        for kind, things in (("doctor", self.doctors), ("service", self.services)):
+        for kind, things in (("provider", self.providers), ("service", self.services)):
             seen: set[str] = set()
             for thing in things:
                 if thing.id in seen:
                     raise ValueError(f"the {kind} id {thing.id} is used twice")
                 seen.add(thing.id)
-        doctors = {d.id for d in self.doctors}
+        providers = {d.id for d in self.providers}
         for service in self.services:
-            missing = [d for d in service.doctors if d not in doctors]
+            missing = [d for d in service.providers if d not in providers]
             if missing:
-                raise ValueError(f"the service {service.id} names a doctor that does not exist: {', '.join(missing)}")
+                raise ValueError(f"the service {service.id} names a provider that does not exist: {', '.join(missing)}")
         return self
 
     @property
@@ -170,19 +171,19 @@ class Practice(_Strict):
 
     # --- finding things
 
-    def find_doctors(self, query: str) -> list[Doctor]:
-        """The doctors whose name, other words or speciality hold every telling word of the query."""
+    def find_providers(self, query: str) -> list[Provider]:
+        """The providers whose name, other words or role hold every telling word of the query."""
         wanted = _words(query)
-        return [d for d in self.doctors if wanted and wanted <= d.words()]
+        return [d for d in self.providers if wanted and wanted <= d.words()]
 
     def find_services(self, query: str) -> list[Service]:
         wanted = _words(query)
         return [s for s in self.services if wanted and wanted <= s.words()]
 
-    def doctor(self, key: str) -> Doctor | None:
-        """A doctor by id, or by words that fit only one."""
-        found = next((d for d in self.doctors if d.id == key.strip()), None)
-        if found is None and len(matches := self.find_doctors(key)) == 1:
+    def provider(self, key: str) -> Provider | None:
+        """A provider by id, or by words that fit only one."""
+        found = next((d for d in self.providers if d.id == key.strip()), None)
+        if found is None and len(matches := self.find_providers(key)) == 1:
             found = matches[0]
         return found
 
@@ -194,22 +195,22 @@ class Practice(_Strict):
 
     # --- money and time
 
-    def fee_of(self, service_id: str, doctor_id: str) -> Decimal:
-        """A visit's fee: the service's own, else the doctor's."""
-        service, doctor = self.service(service_id), self.doctor(doctor_id)
-        if service is None or doctor is None:
-            raise KeyError(f"no {service_id} with {doctor_id}")
-        return service.fee if service.fee is not None else doctor.fee
+    def fee_of(self, service_id: str, provider_id: str) -> Decimal:
+        """A visit's fee: the service's own, else the provider's."""
+        service, provider = self.service(service_id), self.provider(provider_id)
+        if service is None or provider is None:
+            raise KeyError(f"no {service_id} with {provider_id}")
+        return service.fee if service.fee is not None else provider.fee
 
     def fees(self) -> set[Decimal]:
-        return {d.fee for d in self.doctors} | {s.fee for s in self.services if s.fee is not None}
+        return {d.fee for d in self.providers} | {s.fee for s in self.services if s.fee is not None}
 
-    def working_hours(self, doctor_id: str, day: date) -> list[tuple[datetime, datetime]]:
-        """The doctor's hours on that day, as times in the practice's zone."""
-        doctor = self.doctor(doctor_id)
-        if doctor is None:
+    def working_hours(self, provider_id: str, day: date) -> list[tuple[datetime, datetime]]:
+        """The provider's hours on that day, as times in the practice's zone."""
+        provider = self.provider(provider_id)
+        if provider is None:
             return []
-        ranges = doctor.hours.get(WEEKDAYS[day.weekday()], ())
+        ranges = provider.hours.get(WEEKDAYS[day.weekday()], ())
         return [(datetime.combine(day, start, self.zone), datetime.combine(day, end, self.zone)) for start, end in ranges]
 
     def desk_open(self, moment: datetime) -> bool:

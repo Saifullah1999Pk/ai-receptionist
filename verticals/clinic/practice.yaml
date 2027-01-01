@@ -6,6 +6,7 @@ address: House 12, Street 5, F-8/3, Islamabad
 phone: 051 111 222 333
 timezone: Asia/Karachi
 currency: PKR
+provider_word: doctor          # what the agent calls the people on the providers list
 hours:                      # when the front desk is staffed; the agent answers at any time
   mon: "09:00-21:00"
   tue: "09:00-21:00"
@@ -19,11 +20,11 @@ emergency:
   words: [chest pain, can't breathe, cannot breathe, not breathing, unconscious, fainted, bleeding heavily,
           a lot of blood, heart attack, stroke, seizure, poisoned, overdose, choking, kill myself, suicide]
 
-doctors:
+providers:
   - id: ayesha-khan
     name: Dr Ayesha Khan
     also: [doctor khan, dr khan]
-    speciality: general physician
+    role: general physician
     fee: 2000
     hours:
       mon: ["10:00-14:00"]
@@ -33,7 +34,7 @@ doctors:
   - id: bilal-ahmed
     name: Dr Bilal Ahmed
     also: [doctor bilal, dr ahmed]
-    speciality: children's doctor (paediatrician)
+    role: children's doctor (paediatrician)
     fee: 2500
     hours:
       mon: ["16:00-20:00"]
@@ -43,7 +44,7 @@ doctors:
   - id: sara-malik
     name: Dr Sara Malik
     also: [doctor sara, dr malik]
-    speciality: gynaecologist
+    role: gynaecologist
     fee: 3000
     hours:
       tue: ["17:00-21:00"]
@@ -53,24 +54,24 @@ services:
   - id: consultation
     name: General consultation
     minutes: 20
-    doctors: [ayesha-khan]
+    providers: [ayesha-khan]
   - id: child-checkup
     name: Child check-up
     minutes: 20
-    doctors: [bilal-ahmed]
+    providers: [bilal-ahmed]
   - id: vaccination
     name: Child vaccination
     minutes: 15
-    doctors: [bilal-ahmed]
+    providers: [bilal-ahmed]
     fee: 1000
   - id: gynae-consultation
     name: Gynae consultation
     minutes: 30
-    doctors: [sara-malik]
+    providers: [sara-malik]
   - id: follow-up
     name: Follow-up visit
     minutes: 15
-    doctors: [ayesha-khan, bilal-ahmed, sara-malik]
+    providers: [ayesha-khan, bilal-ahmed, sara-malik]
     fee: 1000
 
 booking:

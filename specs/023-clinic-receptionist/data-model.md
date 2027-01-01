@@ -24,8 +24,13 @@ are in the practice's time zone.
 | `hours` | weekday (`mon`..`sun`) to `"HH:MM-HH:MM"`, for the front desk's own answer; a missing day is closed |
 | `emergency.number` | required (`1122`) |
 | `emergency.words` | at least one phrase (`chest pain`, `can't breathe`, `unconscious`, `bleeding heavily`) |
-| `doctors[]` | `id`, `name`, `speciality`, `fee` (Decimal > 0), `hours` (weekday to one or more `"HH:MM-HH:MM"`, no overlap), `also` (other words for the name) |
-| `services[]` | `id`, `name`, `minutes` (5-240), `doctors` (ids that offer it, at least one, each a real doctor), `fee` (optional; else the doctor's fee) |
+| `provider_word` | what the people on `providers` are called (`doctor`, `dentist`, `stylist`); default `provider` |
+| `providers[]` | `id`, `name`, `role`, `fee` (Decimal > 0), `hours` (weekday to one or more `"HH:MM-HH:MM"`, no overlap), `also` (other words for the name) |
+| `services[]` | `id`, `name`, `minutes` (5-240), `providers` (ids that offer it, at least one, each a real provider), `fee` (optional; else the provider's fee) |
+
+The building blocks' code names no industry (the architecture test of spec 015 FR-012 forbids "doctor" and "clinic" in
+`jobs/capabilities/`): the folder says `doctors` as `providers` with `provider_word: doctor`, so a salon is the same
+folder with `provider_word: stylist`.
 | `booking.notice_minutes` | default 60 |
 | `booking.days_ahead` | default 14, 1-90 |
 
@@ -53,7 +58,7 @@ range.
 | Field | Rule |
 |---|---|
 | `id` | the calendar's id; empty before it is created |
-| `business_id`, `doctor_id`, `service_id` | as in the folder |
+| `business_id`, `provider_id`, `service_id` | as in the folder |
 | `start`, `end` | aware datetimes |
 | `patient_name` | 1-80 characters |
 | `phone` | E.164, `+923` and 9 digits |

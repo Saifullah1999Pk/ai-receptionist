@@ -68,7 +68,7 @@ Ollama. Paths are from the repository root.
 
 - [ ] T012 `tests/test_clinic_head.py` (RED, with a fake HTTP server on localhost, no internet): `GoogleCalendar`
   requests and event layout (research R7), `WhatsAppMessenger` request and answers, timeouts as `unknown`,
-  `desk_view` falling back to memory and `NoMessenger`; then `order_agent/heads/livekit/clinic.py`, the settings in
+  `desk_view` falling back to memory and `NoMessenger`; then `order_agent/heads/livekit/desk.py`, the settings in
   `order_agent/config.py` (contracts/settings.md) and the view in `order_agent/heads/livekit/server.py` (GREEN).
 
 ## Phase 9: Polish

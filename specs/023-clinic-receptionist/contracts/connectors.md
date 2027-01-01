@@ -42,7 +42,7 @@ scenario 6); `staff_handover` sends the patient's question.
 - `MemoryMessenger()`: records `(to, text)` and answers `done`; `fail_next(...)` for tests.
 - `NoMessenger()`: answers `failed`, "WhatsApp is not set up on this server".
 
-## Real clients (`order_agent/heads/livekit/clinic.py`)
+## Real clients (`order_agent/heads/livekit/desk.py`)
 
 - `GoogleCalendar(key_file, calendar_id, timezone)`: Google Calendar API v3 over aiohttp with a service-account token
   (`google.oauth2.service_account`, scope `https://www.googleapis.com/auth/calendar.events`), refreshed in a thread.

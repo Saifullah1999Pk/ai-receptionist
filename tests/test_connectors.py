@@ -14,8 +14,8 @@ KARACHI = ZoneInfo("Asia/Karachi")
 TEN = datetime(2027, 1, 5, 10, tzinfo=KARACHI)
 
 
-def booking(start=TEN, phone="+923001234567", doctor="ayesha-khan", status="booked", id=""):
-    return Appointment(id=id, business_id="demo_clinic", doctor_id=doctor, service_id="consultation", start=start,
+def booking(start=TEN, phone="+923001234567", provider="ayesha-khan", status="booked", id=""):
+    return Appointment(id=id, business_id="demo_clinic", provider_id=provider, service_id="consultation", start=start,
                        end=start + timedelta(minutes=20), patient_name="Ali Raza", phone=phone, status=status)
 
 
