@@ -2,7 +2,7 @@
 
 **Architecture:** one GitHub Actions workflow, `.github/workflows/ci.yml`, with two jobs on every push and pull request.
 `unit` runs the unit tests (`uv sync --locked`, `uv run pytest`), no secrets. `voice` gets the Gemini key from the
-repository secret `GOOGLE_API_KEY` and runs `voice_ci.py` with a pinned voiceregress (`v0.1.0` from GitHub, `v0.24.0` since spec 017, installed
+repository secret `GOOGLE_API_KEY` and runs `voice_ci.py` with a pinned voiceregress (`v0.1.0` from GitHub, `v0.24.0` since spec 017, `v0.25.0` since 2027-01-01, installed
 only for that step with `uv run --with`). `voice_ci.py` is a thin script; the decision lives in
 `order_agent/evaltools/voice_ci.py`, plain Python with no voiceregress import, so it is unit-tested offline.
 **Spec:** `specs/016-ci/spec.md`. **Constitution check:** passes. III: the decision is test-first and offline. IV: an
@@ -15,7 +15,7 @@ only in GitHub's secret store and the voice job's environment.
 | --- | --- |
 | `.github/workflows/ci.yml` | jobs `unit` and `voice`; actions pinned by commit (as voiceregress's CI) |
 | `order_agent/evaltools/voice_ci.py` | `approved_tests(folder) -> list[Path]` (test files holding an `approval:`; audio tests left out); `outcome(has_key, approved, exit_code) -> Outcome(exit, message, level)`: nothing to run 0 notice, passed 0, failed 1 error, could not run 0 warning; `main(argv, run=subprocess.run)` prints GitHub annotations |
-| `voice_ci.py` | the script: `uv run --with "voiceregress @ git+...@<pinned commit: v0.1.0, v0.24.0 since spec 017>" python voice_ci.py` (no `[livekit]` extra: a second LiveKit install hid `livekit.plugins`) |
+| `voice_ci.py` | the script: `uv run --with "voiceregress @ git+...@<pinned commit: v0.1.0, v0.24.0 since spec 017, v0.25.0 since 2027-01-01>" python voice_ci.py` (no `[livekit]` extra: a second LiveKit install hid `livekit.plugins`) |
 | `voiceregress.yaml` | the project config: LiveKit replay target, the rules and redaction of `first-voice-test` |
 | `voice-tests/` | approved transcript tests (empty until Saif approves; a README line says what goes there) |
 | README | the CI and how to add the key |
