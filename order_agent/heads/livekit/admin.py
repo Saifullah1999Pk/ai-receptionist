@@ -116,7 +116,8 @@ def client_address(scope) -> str:
     """Who asks, for the sign-in pause and the call-start limit (spec 024): behind our own proxy (a request from this machine) the last address the proxy
     added to X-Forwarded-For, which a client cannot forge; else the address that connected."""
     peer = (scope.get("client") or ("-", 0))[0] or "-"
-    forwarded = _header(scope, b"x-forwarded-for")
+    lines = [v for k, v in scope.get("headers", []) if k.lower() == b"x-forwarded-for"]
+    forwarded = lines[-1] if lines else None  # the proxy adds its hop to the last line (the review of 2027-01-02)
     if peer in ("127.0.0.1", "::1") and forwarded:
         return forwarded.decode("latin-1").split(",")[-1].strip() or peer
     return peer

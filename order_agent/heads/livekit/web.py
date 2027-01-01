@@ -29,6 +29,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hmac
+import ipaddress
 import json
 import time
 import uuid
@@ -50,7 +51,6 @@ from order_agent.heads.livekit.phone.rooms import delete_room, incoming_call_id,
 from order_agent.heads.shared.call_request import karachi_now
 from order_agent.heads.shared.call_slot import BUSY_TEXT, CALL_SLOT, CallSlot, read_body
 from order_agent.jobs.registry import HELP_LINE, RESTAURANT_ORDER, TALK_TO_ORDER, CallRequest, JobRegistry
-from order_agent.model.sites import canonical_origin
 
 TOKEN_TTL = timedelta(seconds=60)
 ROOM_EMPTY_TIMEOUT_SECS = 30
@@ -280,7 +280,7 @@ class LiveKitCalls:
     def _json(raw: bytes) -> Any:
         try:
             return json.loads(raw) if raw else None
-        except ValueError:
+        except (ValueError, RecursionError):  # too deep a body is not a valid request either (the review)
             raise Refused(400, "bad_request", "The call request is not valid JSON.") from None
 
     def _parse(self, body: Any) -> CallRequest:
@@ -739,6 +739,15 @@ class CallStarts:
         self._clock = clock
         self._starts: dict[str, list[float]] = {}
 
+    @staticmethod
+    def _caller(address: str) -> str:
+        """An IPv6 caller by its /64 network, which one person has (the review of 2027-01-02); IPv4 as it is."""
+        try:
+            ip = ipaddress.ip_address(address)
+        except ValueError:
+            return address
+        return str(ipaddress.ip_network(f"{ip}/64", strict=False)) if ip.version == 6 else str(ip)
+
     def _recent(self, address: str) -> list[float]:
         since = self._clock() - CALL_START_WINDOW_SECS
         recent = [t for t in self._starts.get(address, []) if t > since]
@@ -749,12 +758,12 @@ class CallStarts:
         return recent
 
     def allowed(self, address: str) -> bool:
-        return len(self._recent(address)) < self._settings().call_starts_per_10_min
+        return len(self._recent(self._caller(address))) < self._settings().call_starts_per_10_min
 
     def started(self, address: str) -> None:
         for other in list(self._starts):  # forget the addresses whose starts are old (memory stays small)
             self._recent(other)
-        self._starts.setdefault(address, []).append(self._clock())
+        self._starts.setdefault(self._caller(address), []).append(self._clock())
 
     def remembered(self) -> int:
         return len(self._starts)
@@ -773,7 +782,7 @@ class _CallStart:
 
     def __init__(self, calls: LiveKitCalls, starts: CallStarts | None = None) -> None:
         self.calls = calls
-        self.starts = starts or CallStarts(calls.settings)
+        self.starts = starts  # None: not limited (phone calls, our own tool behind the login)
 
     async def start(self, raw: bytes) -> JoinPass:
         raise NotImplementedError
@@ -785,9 +794,9 @@ class _CallStart:
             if not isinstance(body, dict) or body.get("job_id") != TALK_TO_ORDER:
                 return False
             shop_id = body.get("choice_id")
-            return isinstance(shop_id, str) and canonical_origin(origin.decode("latin-1")) in \
-                self.calls.registry.shop_sites(shop_id)
-        except (ValueError, OSError):  # not JSON, not an origin, or a shop that cannot be read
+            # exactly as the browser sent it: the lists are kept as browsers write Origin (the review of 2027-01-02)
+            return isinstance(shop_id, str) and origin.decode("latin-1") in self.calls.registry.shop_sites(shop_id)
+        except (ValueError, OSError, RecursionError):  # not JSON, too deep, or a shop that cannot be read
             return False
 
     async def _preflight(self, scope, send) -> None:
@@ -836,7 +845,7 @@ class _CallStart:
             await _respond_json(scope, send, 409, {"error": "busy", "message": BUSY_TEXT}, extra=cors)
             return
         address = client_address(scope)
-        if not self.starts.allowed(address):
+        if self.starts is not None and not self.starts.allowed(address):
             await _respond_json(scope, send, 429, {"error": "too_many", "message": TOO_MANY_TEXT}, extra=cors)
             return
         if raw is None:
@@ -849,7 +858,8 @@ class _CallStart:
         except Refused as refused:
             await _respond_json(scope, send, refused.status, refused.body, extra=cors)
             return
-        self.starts.started(address)
+        if self.starts is not None:
+            self.starts.started(address)
         await _respond_json(scope, send, 200, asdict(join_pass), extra=cors)
 
 class JoinApi(_CallStart):
@@ -858,6 +868,9 @@ class JoinApi(_CallStart):
     CORS preflight: answered (OPTIONS) only for the websites on a shop's list (spec 024)."""
 
     other_sites = True
+
+    def __init__(self, calls: LiveKitCalls, starts: CallStarts | None = None) -> None:
+        super().__init__(calls, starts or CallStarts(calls.settings))  # spec 024 FR-008: the public start is limited
 
     async def start(self, raw: bytes) -> JoinPass:
         return await self.calls.join(raw)
@@ -1172,9 +1185,8 @@ def register_livekit(app, calls: LiveKitCalls | None = None, restaurants_dir: Pa
     add("/shop/{shop_id}", ShopPage(calls), methods=["GET"], include_in_schema=False)
     add("/shop-files/{name}", ShopFile(), methods=["GET"], include_in_schema=False)
     add("/api/shop/{shop_id}", ShopApi(calls), methods=["GET"], include_in_schema=False)
-    starts = CallStarts(calls.settings)  # spec 024: one count for every way of starting a call
-    add("/api/livekit/join", JoinApi(calls, starts), methods=["POST", "OPTIONS"], include_in_schema=False)
-    add("/api/livekit/phone-call", PhoneCallApi(calls, starts), methods=["POST"], include_in_schema=False)
+    add("/api/livekit/join", JoinApi(calls), methods=["POST", "OPTIONS"], include_in_schema=False)
+    add("/api/livekit/phone-call", PhoneCallApi(calls), methods=["POST"], include_in_schema=False)
     add("/api/livekit/phone-call/{call_id}", PhoneCallItemApi(calls), methods=["GET", "DELETE"],
         include_in_schema=False)
     add("/internal/livekit/phone-status", InternalPhoneStatus(calls), methods=["POST"], include_in_schema=False)

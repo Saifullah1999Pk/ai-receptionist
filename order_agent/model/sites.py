@@ -33,6 +33,11 @@ def canonical_origin(text: str) -> str:
     except ValueError:
         raise ValueError(f"{given!r}: the port must be a number from 1 to 65535") from None
     scheme, host = parts.scheme.lower(), (parts.hostname or "")
+    if host and not host.isascii():  # a name in other letters: as the browser sends it in Origin (punycode)
+        try:
+            host = host.encode("idna").decode("ascii")
+        except UnicodeError:
+            raise ValueError(f"{given!r} is not {_EXAMPLE}") from None
     if parts.username is not None or parts.password is not None:
         raise ValueError(f"{given!r}: no user name or password in a website origin")
     if parts.path not in ("", "/") or parts.query or parts.fragment:
@@ -43,6 +48,8 @@ def canonical_origin(text: str) -> str:
         raise ValueError(f"{given!r}: https only (http only for localhost, for testing)")
     if port is not None and not 1 <= port <= 65535:
         raise ValueError(f"{given!r}: the port must be a number from 1 to 65535")
+    if (scheme, port) in (("https", 443), ("http", 80)):
+        port = None  # a browser never sends the default port
     return f"{scheme}://{host}" + (f":{port}" if port is not None else "")
 
 

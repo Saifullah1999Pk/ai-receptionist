@@ -99,6 +99,27 @@ def test_the_registry_gives_a_shops_list_and_any_listed_origin(tmp_path):
     assert reg.shop_sites("my_pizza") == () and reg.shop_sites("demo_pizza") == ()
     (folder / "sites.yaml").write_text("allowed_sites: [https://pizza.example.com]\n", encoding="utf-8")
     assert reg.shop_sites("my_pizza") == ("https://pizza.example.com",)  # the next call sees it (FR-007)
-    assert reg.any_shop_site("https://pizza.example.com") and reg.any_shop_site("https://PIZZA.example.com/")
+    assert reg.any_shop_site("https://pizza.example.com")
     assert not reg.any_shop_site("https://other.example.com") and not reg.any_shop_site("not an origin")
     assert reg.shop_sites("nowhere") == ()
+
+
+# --- the review of 2027-01-02
+
+
+@pytest.mark.parametrize("given, origin", [
+    ("https://pizza.example.com:443", "https://pizza.example.com"),  # a browser never sends the default port
+    ("http://localhost:80", "http://localhost"),
+    ("https://bäckerei.de", "https://xn--bckerei-5wa.de"),  # as the browser sends it in Origin
+])
+def test_default_ports_and_non_english_names_are_written_as_browsers_send_them(given, origin):
+    assert canonical_origin(given) == origin
+
+
+def test_the_registry_compares_the_browsers_origin_exactly(tmp_path):
+    reg, folder = registry(tmp_path)
+    (folder / "sites.yaml").write_text("allowed_sites: [https://pizza.example.com]\n", encoding="utf-8")
+    assert reg.any_shop_site("https://pizza.example.com")
+    for near in ("https://pizza.example.com/", "https://PIZZA.example.com", " https://pizza.example.com",
+                 "https://pizza.example.com?", "https://pizza.example.com:443"):
+        assert not reg.any_shop_site(near), near

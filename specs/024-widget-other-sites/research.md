@@ -30,3 +30,27 @@ In a real browser: Microsoft Edge, headless, with a fake microphone, driven by `
 
 The rest of the call (the agent's voice and the order reaching `onOrder`) is the same widget as on our own demo page
 (spec 015); the live end-to-end call on another address waits for a deploy.
+
+## The review (2027-01-02)
+
+An independent review of 1c38cb2..c30266f. Fixed, with tests marked "the review of 2027-01-02":
+
+1. The suite was red: `shops/store.py` imported pydantic, which the shops layer may not (the checks now go through
+   `model/sites.py`'s `check_sites`).
+2. The limit counted phone calls too, so `phone_tests.py` (a dozen starts in a row) would get 429: only the public
+   start (`/api/livekit/join`) is limited now; phone calls are our own tool behind the login. The setting is in the
+   README's table.
+3. A deeply nested body raised a RecursionError (a 500): refused now, from another site and from our own pages.
+4. 5. The guide: `https://*.livekit.cloud` and `'unsafe-inline'` styles in a CSP; the onOrder wait and "no audio" as
+   defaults.
+6. `:443` was kept (never matching a browser's Origin), and names in other letters were refused: default ports are
+   dropped, and such names stored as punycode, as browsers send them.
+7. A request's Origin was made plain before the compare (so "https://pizza.example.com/" matched): now compared exactly
+   with the list, which is already kept as browsers write Origin.
+8. The README says which paths must stay outside a login proxy for the widget, and what that opens.
+10. IPv6 callers are counted by their /64.
+11. `client_address` used the first of several `X-Forwarded-For` lines: now the last, which our proxy adds.
+12. The admin sees a sample shop's list too (read only). SC-001's wording says how it was checked.
+
+Accepted: every cross-site start and preflight loads the shops (as other public routes do; a cache if shops grow);
+the Pipecat page's `/start` shares the one call slot and is not counted (it is the old page, not for the public).

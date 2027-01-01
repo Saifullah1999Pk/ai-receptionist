@@ -73,10 +73,13 @@ async def test_a_listed_site_starts_a_call_for_its_shop_and_may_read_the_pass(tm
     assert "access-control-allow-credentials" not in response.headers
 
 
-async def test_the_listed_origin_is_compared_as_a_browser_sends_it(tmp_path):
+async def test_the_listed_origin_is_compared_exactly_as_a_browser_sends_it(tmp_path):
+    """The review of 2027-01-02: the list is kept as browsers write Origin; anything else is not that site."""
     rig = Rig(tmp_path)
-    assert (await rig.join(origin="https://PIZZA.example.com")).status == 200
     assert (await rig.join(origin="http://localhost:8000")).status == 200
+    for near in ("https://PIZZA.example.com", "https://pizza.example.com/", "https://pizza.example.com?",
+                 " https://pizza.example.com", "https://pizza.example.com:"):
+        assert (await rig.join(origin=near)).status == 403, near
 
 
 async def test_the_preflight_says_yes_for_a_listed_site(tmp_path):
@@ -137,6 +140,58 @@ async def test_a_body_that_is_not_json_from_another_site_is_refused(tmp_path):
 async def test_the_preflight_is_refused_for_a_site_on_no_list(tmp_path):
     response = await Rig(tmp_path).join(origin=OTHER, method="OPTIONS", body={})
     assert response.status == 403 and "access-control-allow-origin" not in response.headers
+
+
+async def test_a_deeply_nested_body_is_refused_not_a_crash(tmp_path):
+    rig = Rig(tmp_path)
+    body = '{"job_id": "talk_to_order", "choice_id": "my_pizza", "x": ' + "[" * 5000 + "]" * 5000 + "}"
+    for origin in (LISTED, OTHER):
+        response = await asgi(rig.api, "POST", "/api/livekit/join", body.encode(), {"content-type": "application/json",
+                              "origin": origin, "host": "our.server.pk"})
+        assert response.status == 403, origin
+    own = await asgi(rig.api, "POST", "/api/livekit/join", body.encode(), {"content-type": "application/json"})
+    assert own.status == 400
+
+
+async def test_phone_calls_are_not_limited(tmp_path):
+    """The review of 2027-01-02: the limit is for the public start; phone calls are our own tool, behind the login
+    (phone_tests.py starts a dozen in a row)."""
+    assert PhoneCallApi(Rig(tmp_path).calls).starts is None
+
+
+async def test_ipv6_callers_are_counted_by_their_network(tmp_path):
+    rig = Rig(tmp_path, limit=1)
+    assert (await rig.join(origin=LISTED, forwarded="2001:db8:1:2::10")).status == 200
+    assert (await rig.join(origin=LISTED, forwarded="2001:db8:1:2::99")).status == 429  # the same /64
+    assert (await rig.join(origin=LISTED, forwarded="2001:db8:1:3::10")).status == 200
+
+
+async def test_the_last_forwarded_header_is_the_one_our_proxy_added(tmp_path):
+    rig = Rig(tmp_path, limit=1)
+    scope_headers = {"content-type": "application/json", "origin": LISTED, "host": "our.server.pk"}
+    body = json.dumps({"job_id": TALK_TO_ORDER, "choice_id": "my_pizza"}).encode()
+    from livekit_web_fakes import Response  # noqa: F401 (the helper below builds its own scope)
+
+    async def start(forged: str, real: str):
+        sent = []
+        headers = [(k.encode(), v.encode()) for k, v in scope_headers.items()]
+        headers += [(b"x-forwarded-for", forged.encode()), (b"x-forwarded-for", real.encode())]
+        scope = {"type": "http", "method": "POST", "path": "/api/livekit/join", "headers": headers,
+                 "client": ("127.0.0.1", 50000), "path_params": {}}
+        messages = [{"type": "http.request", "body": body, "more_body": False}]
+
+        async def receive():
+            return messages.pop(0)
+
+        async def send(message):
+            sent.append(message)
+
+        await rig.api(scope, receive, send)
+        rig.slot.release()
+        return next(m for m in sent if m["type"] == "http.response.start")["status"]
+
+    assert await start("1.1.1.1", "203.0.113.5") == 200
+    assert await start("9.9.9.9", "203.0.113.5") == 429  # a new forged first line does not make a new caller
 
 
 async def test_a_phone_call_from_another_site_is_refused_even_for_a_listed_one(tmp_path):

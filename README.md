@@ -218,7 +218,7 @@ Open http://localhost:7860/livekit, pick a job and a restaurant, and press **Cal
 
 For talk to order, open http://localhost:7860/shop/demo_pizza, press **Talk to order** and order as a customer. The items appear in the page's cart after you say yes to the read-back. The page's "Developer check" box adds a made-up order without a call. To try the job without a browser, `uv run python livekit_textsim.py --job talk_to_order --choice demo_pizza --caller-lines "Two medium pepperoni please|Yes" --out <dir>` runs it in text mode, and `uv run python talk_to_order_eval.py` runs the ten scripted orders in `evals/talk_to_order/orders.yaml` (both use Gemini).
 
-> **Before putting it on the internet:** this repo has no login of its own, except the admin panel's. Put the web app behind a proxy that asks for one and sets `X-Forwarded-For`: the agent's internal addresses refuse requests that carry that header. Leave `/admin`, `/admin-files/` and `/api/admin/` outside the proxy's login: the panel has its own sign-ins ([docs/admin-panel.md](docs/admin-panel.md)).
+> **Before putting it on the internet:** this repo has no login of its own, except the admin panel's. Put the web app behind a proxy that asks for one and sets `X-Forwarded-For`: the agent's internal addresses refuse requests that carry that header. Leave `/admin`, `/admin-files/` and `/api/admin/` outside the proxy's login: the panel has its own sign-ins ([docs/admin-panel.md](docs/admin-panel.md)). For the widget on shops' own websites ([docs/widget.md](docs/widget.md)), `/shop-files/widget.js`, `/livekit/vendor/` and `/api/livekit/join` (POST and OPTIONS) must be outside it too. That makes a call start public for every job, not only from listed sites (a request with no Origin is not from a browser page); the call-start limit below and the one call slot are then what hold it back.
 
 ### Shops and the admin panel (talk to order)
 
@@ -229,6 +229,7 @@ A shop for talk to order is a folder of three files: `vertical.yaml`, its menu a
 | `ORDER_AGENT_SHOPS_DIR` | The shops folder, default `shops/` |
 | `ORDER_AGENT_ADMIN_USER`, `ORDER_AGENT_ADMIN_PASSWORD` | The admin's sign-in; the password at least 12 characters. Without them the panel says it is not set up |
 | `ORDER_AGENT_SESSION_SECRET` | At least 32 random characters: signs the panel's sessions. Changing it signs everyone out |
+| `ORDER_AGENT_CALL_STARTS_PER_10_MIN` | How many calls one address may start from the call page or a widget in any 10 minutes, default 5 (spec 024; phone calls are not counted). Raise it for testing |
 
 ### Phone calls
 
@@ -474,7 +475,7 @@ A red job blocks merging only once it is a required check (Settings, Branches, a
 | Full suite 2026-11-27 (spec 002, order fidelity) | **10 of 11 passed** ([evidence](evals/confirmation/full-suite-2026-11-27/README.md)). `minimum_reachable` now passes, and nothing regressed. Of the 12 failed attempts, 7 were the judge misreading the conduct rule, which has since been reworded and checked against known-bad calls. 4 were agent weaknesses: ignoring a pushed item, inventing a delivery fee of 0, and asking for dishes outside its brief. 1 was the simulated restaurant hanging up. The agent weaknesses were fixed and re-tested live, with transcripts read by hand. A judged re-run waits for Groq's daily token budget. |
 | Latency (end of speech to bot speaking) | Median 2.73 s, P90 3.64 s (n=28, bot on Groq, audio runs) |
 | Local LLM (Ollama, `qwen3:8b`) | Good as the simulated restaurant (2 wrong-total slips in 7 calls, never hung up early). Not reliable as the bot (it invented prices) or the judge. |
-| Unit tests | 4005 passing |
+| Unit tests | 4013 passing |
 
 Full write-up, with every number linked to its evidence: [docs/results-v1.md](docs/results-v1.md).
 

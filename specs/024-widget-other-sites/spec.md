@@ -99,7 +99,7 @@ One address can start at most a few calls in a short time, so a page or a script
 - **FR-005**: The widget and the voice-call library are served so any website may load them; they hold no secret.
 - **FR-006**: The admin can view and change a shop's list in the admin panel; an owner can view it; sample shops' lists cannot be changed there. A wrong address is refused with the reason, and nothing is saved.
 - **FR-007**: A change to a list takes effect on the next call start, with no restart.
-- **FR-008**: One address may start at most N calls in any 10 minutes (N from the settings, 5 by default); over it, the start is refused with a plain message. Refused or busy starts do not count. Behind our own proxy the address is the caller's.
+- **FR-008**: One address may start at most N calls from the call page or a widget (phone calls, our own tool behind the login, are not counted) in any 10 minutes (N from the settings, 5 by default); over it, the start is refused with a plain message. Refused or busy starts do not count. Behind our own proxy the address is the caller's.
 - **FR-009**: A guide for a site's developers covers: what to ask us for, the two script tags, `onOrder` and `cartItems`, HTTPS and the microphone, what "busy" and "too many calls" mean, testing on localhost, and that the list is not protection against scripts.
 - **FR-010**: A test page for another address, written only from the guide, is in the repository with its own small cart.
 
@@ -112,7 +112,7 @@ One address can start at most a few calls in a short time, so a page or a script
 
 ### Measurable Outcomes
 
-- **SC-001**: A page served from a second address, following only the guide, gets a call pass for its listed shop; the same page unlisted is refused (checked automatically with a browser stand-in).
+- **SC-001**: A page served from a second address, following only the guide, gets a call pass for its listed shop; the same page unlisted is refused (checked in a real browser, driven by a script; recorded in research.md, as the check needs a browser the test suite does not have).
 - **SC-002**: In the tests, every cross-site start that breaks FR-002 or FR-004 is refused, and every allowed one can be read by the page.
 - **SC-003**: From one address, exactly 5 call starts succeed in 10 minutes and the 6th is refused; another address is not affected.
 - **SC-004**: An admin's list change is used by the very next call start.

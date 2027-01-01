@@ -27,7 +27,6 @@ from order_agent.jobs.restaurant_order.result import rupees
 from order_agent.jobs.talk_to_order.job import TalkToOrderJob
 from order_agent.model.package import package_folders, read_header
 from order_agent.model.practice import FRONT_DESK, Business, list_businesses
-from order_agent.model.sites import canonical_origin
 from order_agent.model.restaurant import GoalInput, Restaurant, brief_from_restaurant, list_restaurants
 from order_agent.model.vertical import Vertical, VerticalError, list_verticals, load_vertical
 
@@ -271,10 +270,7 @@ class _TalkToOrder:
         return next((s.allowed_sites for s in self._shops() if s.id == shop_id), ())
 
     def any_shop_site(self, origin: str) -> bool:
-        try:
-            origin = canonical_origin(origin)
-        except ValueError:
-            return False
+        """Exactly as the browser sent it: the lists are kept as browsers write Origin (the review of 2027-01-02)."""
         return any(origin in s.allowed_sites for s in self._shops())
 
     def problems(self) -> dict[str, str]:
