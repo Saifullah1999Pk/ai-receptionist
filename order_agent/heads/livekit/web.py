@@ -746,7 +746,11 @@ class CallStarts:
             ip = ipaddress.ip_address(address)
         except ValueError:
             return address
-        return str(ipaddress.ip_network(f"{ip}/64", strict=False)) if ip.version == 6 else str(ip)
+        if ip.version == 6 and ip.ipv4_mapped is not None:  # an IPv4 caller on a dual-stack server
+            ip = ip.ipv4_mapped
+        if ip.version == 4 or ip.is_loopback:
+            return str(ip)
+        return str(ipaddress.ip_network(f"{ip}/64", strict=False))
 
     def _recent(self, address: str) -> list[float]:
         since = self._clock() - CALL_START_WINDOW_SECS

@@ -54,3 +54,10 @@ An independent review of 1c38cb2..c30266f. Fixed, with tests marked "the review 
 
 Accepted: every cross-site start and preflight loads the shops (as other public routes do; a cache if shops grow);
 the Pipecat page's `/start` shares the one call slot and is not counted (it is the old page, not for the public).
+
+### The re-review (2027-01-02)
+
+Every finding fixed or accepted; "ready to merge". Its two minor new points, fixed with tests: names with ß, ς or the
+zero-width joiners are refused with a request for their `xn--` form (Python's IDNA 2003 codec and browsers' UTS 46
+write them differently, so such an entry would never match); an IPv4 caller seen as `::ffff:a.b.c.d` on a dual-stack
+server is counted by its IPv4 address, and loopback as itself, not in one shared `::/64`.

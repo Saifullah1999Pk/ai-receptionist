@@ -123,3 +123,10 @@ def test_the_registry_compares_the_browsers_origin_exactly(tmp_path):
     for near in ("https://pizza.example.com/", "https://PIZZA.example.com", " https://pizza.example.com",
                  "https://pizza.example.com?", "https://pizza.example.com:443"):
         assert not reg.any_shop_site(near), near
+
+
+@pytest.mark.parametrize("given", ["https://faß.de", "https://ς.example.com", "https://a\u200db.com", "https://a\u200cb.com"])
+def test_names_the_old_and_new_rules_write_differently_are_asked_for_in_xn_form(given):
+    """The re-review of 2027-01-02: Python's idna codec and browsers differ on these; refuse, do not store wrongly."""
+    with pytest.raises(ValueError, match="xn--"):
+        canonical_origin(given)

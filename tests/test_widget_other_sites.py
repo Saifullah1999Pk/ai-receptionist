@@ -270,3 +270,11 @@ def test_the_limit_comes_from_the_settings(monkeypatch):
     assert load_settings().call_starts_per_10_min == 5
     monkeypatch.setenv("ORDER_AGENT_CALL_STARTS_PER_10_MIN", "12")
     assert load_settings().call_starts_per_10_min == 12
+
+
+def test_ipv4_callers_seen_as_ipv6_are_counted_one_by_one():
+    """The re-review of 2027-01-02: on a dual-stack server IPv4 callers arrive as ::ffff:a.b.c.d."""
+    starts = CallStarts(lambda: Settings(call_starts_per_10_min=1), clock=lambda: 0.0)
+    starts.started("::ffff:1.2.3.4")
+    assert not starts.allowed("::ffff:1.2.3.4") and not starts.allowed("1.2.3.4")
+    assert starts.allowed("::ffff:5.6.7.8") and starts.allowed("::1")

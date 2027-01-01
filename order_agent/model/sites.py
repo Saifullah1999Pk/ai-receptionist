@@ -34,6 +34,8 @@ def canonical_origin(text: str) -> str:
         raise ValueError(f"{given!r}: the port must be a number from 1 to 65535") from None
     scheme, host = parts.scheme.lower(), (parts.hostname or "")
     if host and not host.isascii():  # a name in other letters: as the browser sends it in Origin (punycode)
+        if any(c in host for c in "\u00df\u03c2\u200c\u200d"):  # Python's IDNA 2003 and browsers differ on these
+            raise ValueError(f"{given!r}: write this name in its xn-- form, as the browser's address bar shows it")
         try:
             host = host.encode("idna").decode("ascii")
         except UnicodeError:
