@@ -202,3 +202,20 @@ def test_after_a_failed_second_request_no_call_back_is_claimed():
     messenger.fail_next("failed", "not on the list")
     run(staff, "pass_to_staff", name="Sana", phone="03217654321", question="Second?")
     assert staff.check_sentence("Someone will call you back about that too.") is not None
+
+
+# --- the re-review of 2027-01-02
+
+
+def test_an_offer_after_the_promise_is_an_offer():
+    assert build("staff_handover").check_sentence("Someone from the staff can call you back if you like.") is None
+
+
+@pytest.mark.parametrize("sentence", ["Please bring a unit of blood report."])
+def test_a_unit_without_a_number_is_no_dose(sentence):
+    assert build("care_safety").check_sentence(sentence) is None
+
+
+def test_ten_units_and_a_tablet_are_doses():
+    assert build("care_safety").check_sentence("Ten units of insulin.") is not None
+    assert build("care_safety").check_sentence("Take a tablet at night.") is not None

@@ -103,11 +103,13 @@ _DONE = {
     "booked": re.compile(r"\b(?:booked|scheduled|all\s+set)\b", re.I),
     "moved": re.compile(r"\b(?:moved|rescheduled|changed)\b", re.I),
     "cancelled": re.compile(r"\bcancell?ed\b", re.I),
-    "confirmed": re.compile(r"\bconfirmed\b", re.I),
+    "confirmed": re.compile(r"\bconfirmed\b(?!\s+(?:that|whether|if)\b)", re.I),  # "I've confirmed that 11:00 is free"
 }
+# The caller's WhatsApp message; a message to the staff is staff_handover's (the re-review of 2027-01-02)
 _SENT = re.compile(r"\b(?:sent|messaged|texted|on\s+its\s+way)\b", re.I)
-_MESSAGE = re.compile(r"\bwhats\s*app\b|\bmessage\b|\btext\b", re.I)
-_WILL_GET = re.compile(r"\b(?:get|receive|expect)\b[^,;.?!]*\b(?:whats\s*app|message|text)\b", re.I)
+_MESSAGE = re.compile(r"\bwhats\s*app\b|\bconfirmation\b", re.I)
+_WILL_GET = re.compile(r"\b(?:get|receive|expect)\b[^,;.?!]*\b(?:whats\s*app|confirmation)\b", re.I)
+_TO_STAFF = re.compile(r"\b(?:staff|team|reception|colleagues?)\b", re.I)
 # The verb of the change, as the caller says yes to it ("Yes, cancel it."): taken out before the yes is judged, for
 # that change only ("Yes, cancel it." to a new booking is no yes; the review of 2027-01-02)
 _OBJECT = r"(?:\s+(?:it|that|this|them|the\s+appointment|my\s+appointment))?"
@@ -608,7 +610,8 @@ class AppointmentsCapability:
         for claim, verb in _DONE.items():
             if claim not in self._claims_true and states(sentence, verb):
                 return f"says {claim} before the calendar said so"
-        if not self._message_sent() and (states(sentence, _SENT, near=_MESSAGE) or promises(sentence, _WILL_GET)):
+        if not self._message_sent() and (states(sentence, _SENT, near=_MESSAGE, unless=_TO_STAFF)
+                                         or promises(sentence, _WILL_GET, unless=_TO_STAFF)):
             return "says a WhatsApp message was sent before WhatsApp accepted it"
         return None
 

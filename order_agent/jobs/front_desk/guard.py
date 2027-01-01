@@ -33,7 +33,7 @@ def _clock_in_words(text: str) -> bool:
 _MONTHS = "january february march april may june july august september october november december"
 # A year is a year only after a month, "year" or "in" ("5 January 2027", "in 2027"): 2050 alone in a money sentence is
 # money (the review of 2027-01-02)
-_BEFORE_A_YEAR = re.compile(rf"\b(?:{'|'.join(_MONTHS.split())}|year|in)\s*,?\s*$", re.I)
+_BEFORE_A_YEAR = re.compile(rf"\b(?:{'|'.join(_MONTHS.split())}|year|in|for|of|since)\s*,?\s*$", re.I)
 
 
 def _value(text: str) -> Decimal | None:

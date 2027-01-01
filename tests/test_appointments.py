@@ -581,3 +581,27 @@ def test_next_monday_said_on_a_monday_is_a_week_later():
     desk = Desk()  # Monday 4 January
     assert "Monday 11 January" in desk.run("free_times", service="consultation", date="next Monday").message
     assert "Monday 4 January" in desk.run("free_times", service="consultation", date="Monday").message
+
+
+# --- the re-review of 2027-01-02
+
+
+@pytest.mark.parametrize("sentence", [
+    "Your appointment for Monday at 10:00 is booked.", "Your appointment at 10.30 is booked.",
+    "Your 10:00 appointment with Dr. Khan is confirmed.", "Your appointment with Dr. Khan at 10:00 on Tuesday is booked.",
+])
+def test_a_time_or_a_title_inside_a_claim_does_not_hide_it(sentence):
+    assert Desk().cap.check_sentence(sentence) is not None
+
+
+@pytest.mark.parametrize("sentence", [
+    "You're booked for 10:00?",
+    "I'm sorry, that day is fully booked, but Wednesday has times.", "I'm afraid Tuesday is all booked.",
+    "Those times are all booked, but 11:20 is free.", "It's fully booked on Monday.",
+    "Sorry, that time has just been booked by someone else.", "I've confirmed that 11:00 is free.",
+    "We have changed nothing yet.", "You will get a WhatsApp message after I book it.",
+    "I've sent your message to the staff, and someone will call you back.",
+    "The staff will get your message and call you back.",
+])
+def test_true_sentences_the_re_review_found_are_said(sentence):
+    assert Desk().cap.check_sentence(sentence) is None

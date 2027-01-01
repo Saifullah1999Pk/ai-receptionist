@@ -275,3 +275,14 @@ async def test_a_calendar_in_a_file_is_shared_by_every_calls_process(tmp_path):
     assert FileCalendar(path).events[event_id].status == "cancelled"  # after a restart too
     _, other_id = await FileCalendar(path).create(booking())
     assert other_id != event_id
+
+
+async def test_a_broken_calendar_file_answers_failed_instead_of_stopping_every_call(tmp_path):
+    path = tmp_path / "front-desk" / "demo_clinic.json"
+    path.parent.mkdir(parents=True)
+    path.write_text("{not json", encoding="utf-8")
+    broken = FileCalendar(path)  # no exception: the call starts
+    answer = await broken.busy(ELEVEN, ELEVEN + timedelta(hours=1))
+    assert isinstance(answer, Answer) and answer.status == "failed" and "cannot be read" in answer.reason
+    assert (await broken.create(booking()))[0].status == "failed"
+    assert path.read_text(encoding="utf-8") == "{not json"  # left for someone to look at

@@ -26,11 +26,11 @@ LINE = "If this is an emergency, call {number} now."
 # An amount in figures or words ("500", "five hundred", "two hundred and fifty", "half a"): the review of 2027-01-02
 _NUMBER = (r"(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|"
            r"seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)")
-_AMOUNT = (rf"(?:\d+(?:\.\d+)?|{_NUMBER}(?:[\s-]+(?:and[\s-]+)?{_NUMBER})*|half\s+a|a\s+half|quarter\s+of\s+a|"
-           r"a|an|one\s+and\s+a\s+half)")
-_DOSE = re.compile(rf"\b{_AMOUNT}\s*(?:-\s*)?(?:mg|milligrams?|mcg|micrograms?|ml|millilit(?:re|er)s?|cc|grams?|g\b|"
-                   r"tablets?|tabs?|pills?|capsules?|drops?|teaspoons?|tablespoons?|spoons?|puffs?|sachets?|units?)\b",
-                   re.I)
+_AMOUNT = rf"(?:\d+(?:\.\d+)?|{_NUMBER}(?:[\s-]+(?:and[\s-]+)?{_NUMBER})*|half\s+a|a\s+half|quarter\s+of\s+a)"
+_UNITS = (r"mg|milligrams?|mcg|micrograms?|ml|millilit(?:re|er)s?|cc|grams?|g\b|tablets?|tabs?|pills?|capsules?|drops?|"
+          r"teaspoons?|tablespoons?|spoons?|puffs?|sachets?")
+# "a tablet" is a dose; "a unit of blood report" is not, so units need a number ("ten units"): the re-review
+_DOSE = re.compile(rf"\b(?:{_AMOUNT}\s*(?:-\s*)?(?:{_UNITS}|units?)|an?\s+(?:{_UNITS}))\b", re.I)
 
 INSTRUCTIONS = """Safety:
 - Never give medical advice, a diagnosis or a medicine dose, and never say whether a symptom is serious. Offer an \

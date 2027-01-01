@@ -247,15 +247,22 @@ class FileCalendar(MemoryCalendar):
         self._ids = (f"file-{uuid.uuid4().hex[:12]}" for _ in iter(int, 1))
         self._load()
 
-    def _load(self) -> None:
+    def _load(self) -> Answer | None:
+        """The file's bookings, read again; an answer ``failed`` when the file cannot be read (it is left as it is,
+        for someone to look at, and nothing is written over it)."""
         try:
             rows = json.loads(self.path.read_text(encoding="utf-8"))
+            events = {}
+            for row in rows:
+                row = {**row, "start": datetime.fromisoformat(row["start"]), "end": datetime.fromisoformat(row["end"])}
+                events[row["id"]] = Appointment(**row)
         except FileNotFoundError:
-            rows = []
-        self.events = {}
-        for row in rows:
-            row = {**row, "start": datetime.fromisoformat(row["start"]), "end": datetime.fromisoformat(row["end"])}
-            self.events[row["id"]] = Appointment(**row)
+            events = {}
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            logger.error(f"The calendar file {self.path} cannot be read ({type(exc).__name__}); nothing is booked")
+            return Answer.failed(f"the calendar file cannot be read ({type(exc).__name__})")
+        self.events = events
+        return None
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -265,22 +272,22 @@ class FileCalendar(MemoryCalendar):
         os.replace(staged, self.path)
 
     async def busy(self, start: datetime, end: datetime) -> list[Busy] | Answer:
-        self._load()
-        return await super().busy(start, end)
+        return self._load() or await super().busy(start, end)
 
     async def find(self, phone: str, start: datetime, end: datetime) -> list[Appointment] | Answer:
-        self._load()
-        return await super().find(phone, start, end)
+        return self._load() or await super().find(phone, start, end)
 
     async def create(self, appointment: Appointment) -> tuple[Answer, str]:
-        self._load()
+        if (broken := self._load()) is not None:
+            return broken, ""
         answer, event_id = await super().create(appointment)
         if answer.status == "done":
             self._save()
         return answer, event_id
 
     async def update(self, appointment: Appointment) -> Answer:
-        self._load()
+        if (broken := self._load()) is not None:
+            return broken
         answer = await super().update(appointment)
         if answer.status == "done":
             self._save()

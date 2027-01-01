@@ -300,3 +300,8 @@ def test_refused_calls_in_the_report_hold_no_full_number_or_name(info):
     run(info, "no_such_tool", name="Ali Raza", phone="0300 1234567")
     [refused] = info.build_report("answered", "", [], NOW, NOW).refused
     assert refused.arguments == {"name": "(given)", "phone": "****4567"}
+
+
+@pytest.mark.parametrize("sentence", ["The fee for 2027 is 2000 rupees.", "The fee is 2000 rupees, valid for 2027."])
+def test_a_year_after_for_is_not_a_fee(info, sentence):
+    assert info.spoken_text(sentence) == sentence

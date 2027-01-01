@@ -140,3 +140,15 @@ tests are marked "the review of 2027-01-02"):
 13. A re-check with no answer wrote nothing, yet locked the call as unknown: now "not booked, may be tried again".
 14. "next Monday" said on a Monday was today: now a week later.
 15. Refused calls in the report kept full names and numbers: now masked.
+
+### The re-review (2027-01-02)
+
+Findings 2-11 and 13-15 fixed; 1 and 12 partly. New, all fixed test-first (tests marked "the re-review of
+2027-01-02"): (A) the clause splitter broke at the ":" of "10:00" and the "." of "Dr.", hiding "Your appointment for
+Monday at 10:00 is booked."; (B) it dropped true sentences about taken times ("that day is fully booked", "just been
+booked by someone else", "I've confirmed that 11:00 is free", "changed nothing yet"); (C) the appointments guard took
+a message to the staff for the caller's WhatsApp; (D) a promise with its condition after it ("after I book it") was
+dropped; (E) "the fee for 2027" read 2027 as a fee; (F) a broken calendar file stopped every call: now `failed`,
+and the file is left for someone to look at; (G) "a unit of" was a dose: units need a number. Left as accepted: "All
+done, see you Monday" (no verb) is not judged; `find` trusts one calendar per business (the `business` property is
+not checked).
