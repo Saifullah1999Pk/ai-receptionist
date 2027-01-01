@@ -245,3 +245,76 @@ def test_the_sample_is_read_only(tmp_path):
 def test_an_unknown_or_unsafe_id_is_not_found(tmp_path, shop_id):
     with pytest.raises(StoreError, match="no such shop"):
         _store(tmp_path).read(shop_id)
+
+
+# --- the review (2027-01-01): one hostile or broken shop never stops the others (FR-008)
+
+def test_a_shop_file_that_is_not_utf8_stops_nothing(tmp_path):
+    copy_sample(tmp_path, "good_one")
+    bad = copy_sample(tmp_path, "bad_one")
+    (bad / "menu.yaml").write_bytes(b"id: bad_one\nname: \xff\xfe\n")
+    registry = JobRegistry(ROOT / "restaurants", SAMPLES, shops_dir=tmp_path)
+    assert registry.talk_to_order_shop("good_one").id == "good_one"
+    registry.check()
+    assert "bad_one" in registry.shop_problems()
+    store = ShopStore(tmp_path, SAMPLES, STANDARD)
+    entry = next(e for e in store.entries() if e.id == "bad_one")
+    assert entry.error
+    with pytest.raises(StoreError):
+        store.read("bad_one")
+
+
+def test_a_shop_that_loads_but_cannot_make_its_job_is_skipped(tmp_path):
+    copy_sample(tmp_path, "good_one")
+    odd = copy_sample(tmp_path, "odd_one")
+    text = (odd / "vertical.yaml").read_text(encoding="utf-8").replace("capabilities: [catalog, ordering]",
+                                                                        "capabilities: [catalog, ordering, bogus]")
+    (odd / "vertical.yaml").write_text(text, encoding="utf-8")
+    registry = JobRegistry(ROOT / "restaurants", SAMPLES, shops_dir=tmp_path)
+    registry.check()  # the agent still starts
+    assert "odd_one" in registry.shop_problems() and "bogus" in registry.shop_problems()["odd_one"]
+    with pytest.raises(ValueError, match="unknown shop"):
+        registry.talk_to_order_shop("odd_one")
+
+
+def test_a_menu_that_is_not_a_mapping_is_refused_plainly(tmp_path):
+    store = _store(tmp_path)
+    store.create("corner_cafe", "Corner Cafe", "PKR", "Asia/Karachi")
+    (tmp_path / "shops" / "corner_cafe" / "menu.yaml").write_text("- a\n- list\n", encoding="utf-8")
+    with pytest.raises(StoreError):
+        store.read("corner_cafe")
+
+
+@pytest.mark.parametrize("shop_id", ["corner_cafe\n", "nl\n"])
+def test_an_id_with_a_trailing_newline_is_refused(tmp_path, shop_id):
+    with pytest.raises(StoreError, match="lowercase"):
+        _store(tmp_path).create(shop_id, "Shop", "PKR", "Asia/Karachi")
+
+
+def test_a_saved_name_keeps_its_limit(tmp_path):
+    store = _store(tmp_path)
+    store.create("corner_cafe", "Corner Cafe", "PKR", "Asia/Karachi")
+    with pytest.raises(StoreError, match="name"):
+        store.save("corner_cafe", _edit(name="x" * 81), _draft(store), admin=False)
+
+
+def test_history_is_written_only_when_the_save_succeeds(tmp_path, monkeypatch):
+    import order_agent.shops.store as store_module
+
+    store = _store(tmp_path)
+    store.create("corner_cafe", "Corner Cafe", "PKR", "Asia/Karachi")
+    version = store.save("corner_cafe", _edit(), _draft(store), admin=False)
+    before = _files(tmp_path / "shops" / "corner_cafe")
+    real_replace = store_module.os.replace
+
+    def failing(src, dst):
+        if str(dst).endswith("menu.yaml"):
+            raise PermissionError("the file is open")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(store_module.os, "replace", failing)
+    monkeypatch.setattr(store_module, "REPLACE_TRIES", 2)
+    monkeypatch.setattr(store_module, "REPLACE_WAIT_SECS", 0)
+    with pytest.raises(StoreError, match="try again"):
+        store.save("corner_cafe", {**_edit(minimum_order=999), "limits": {"max_quantity_per_item": 5}}, version, admin=True)
+    assert _files(tmp_path / "shops" / "corner_cafe") == before  # no history entry, no new limits

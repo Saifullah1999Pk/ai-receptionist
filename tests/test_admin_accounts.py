@@ -107,3 +107,41 @@ def test_no_admin_setting_means_no_admin(tmp_path):
     assert Accounts(store, None, None).check("admin", "") is None
     with pytest.raises(ValueError, match="12"):
         Accounts(store, "admin", "short")
+
+
+# --- the review (2027-01-01)
+
+def test_the_admins_stamp_reveals_nothing_about_the_password(tmp_path):
+    import hashlib
+
+    accounts = _accounts(tmp_path)
+    stamp = accounts.check(*ADMIN).stamp
+    assert stamp != hashlib.sha256(ADMIN[1].encode()).hexdigest()[: len(stamp)]
+    store = ShopStore(tmp_path / "shops", ROOT / "verticals", ROOT / "standard" / "policies.yaml")
+    other_key = Accounts(store, ADMIN[0], ADMIN[1], stamp_key="another-key-" * 4)
+    assert other_key.check(*ADMIN).stamp != stamp
+
+
+def test_misses_from_one_client_do_not_pause_another(tmp_path):
+    accounts = _accounts(tmp_path)
+    for _ in range(5):
+        assert accounts.check("ADMIN", "wrong", client="203.0.113.9") is None
+    with pytest.raises(AccountError):
+        accounts.check(*ADMIN, client="203.0.113.9")
+    assert accounts.check(*ADMIN, client="198.51.100.7") is not None  # the real admin elsewhere still gets in
+
+
+def test_a_broken_access_file_in_one_shop_locks_no_one_else_out(tmp_path):
+    accounts = _accounts(tmp_path)
+    one_time = accounts.add_owner("corner_cafe", "sara.k")
+    (tmp_path / "shops" / "tea_house" / "access.yaml").write_text("owners: [ {\n", encoding="utf-8")
+    assert accounts.check("sara.k", one_time) is not None
+    assert accounts.add_owner("corner_cafe", "omar.z")
+    (tmp_path / "shops" / "tea_house" / "menu.yaml").write_bytes(b"name: \xff\n")
+    assert accounts.check("sara.k", one_time) is not None
+
+
+@pytest.mark.parametrize("user", ["bob\n", "sara.k\n"])
+def test_a_user_name_with_a_trailing_newline_is_refused(tmp_path, user):
+    with pytest.raises(AccountError, match="letters"):
+        _accounts(tmp_path).add_owner("corner_cafe", user)

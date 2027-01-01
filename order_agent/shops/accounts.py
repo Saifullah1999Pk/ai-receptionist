@@ -20,7 +20,9 @@ from pathlib import Path
 
 import yaml
 
-from order_agent.shops.store import ShopStore
+from loguru import logger
+
+from order_agent.shops.store import SHOP_ID, STAGING, ShopStore
 
 USER = re.compile(r"^[A-Za-z0-9._-]+$")
 USER_LENGTH = (3, 40)
@@ -69,46 +71,52 @@ def password_ok(text: str, stored: str) -> bool:
 _DUMMY = hash_password(secrets.token_hex(16))  # checked against for an unknown user name, so both take as long
 
 
-def _stamp(secret_material: str) -> str:
-    return hashlib.sha256(secret_material.encode("utf-8")).hexdigest()[:12]
+def _stamp(key: bytes, material: str) -> str:
+    """An HMAC under the server's key: a session can be read by its holder, so its stamp must tell nothing about a
+    password (the review: a plain SHA-256 of the admin password could be guessed offline)."""
+    return hmac.new(key, material.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
 
 
 class Lockout:
-    """Five misses for one user name pause it for 15 minutes, in this process (data-model.md Lockout)."""
+    """Five misses for one user name from one client pause that pair for 15 minutes, in this process (data-model.md
+    Lockout). Per client, so a stranger's guesses cannot lock the real admin out (the review)."""
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self.clock = clock
         self._misses: dict[str, list[float]] = {}
         self._paused: dict[str, float] = {}
 
-    def check(self, user: str) -> None:
-        until = self._paused.get(user.lower())
+    def check(self, user: str, client: str = "-") -> None:
+        key = f"{user.lower()}|{client}"
+        until = self._paused.get(key)
         if until is not None:
             if self.clock() < until:
                 raise AccountError("Too many wrong passwords: this sign-in is paused for 15 minutes.")
-            self._paused.pop(user.lower(), None)
+            self._paused.pop(key, None)
 
-    def miss(self, user: str) -> None:
-        key, now = user.lower(), self.clock()
+    def miss(self, user: str, client: str = "-") -> None:
+        key, now = f"{user.lower()}|{client}", self.clock()
         recent = [t for t in self._misses.get(key, []) if now - t < PAUSE_SECS] + [now]
         self._misses[key] = recent
         if len(recent) >= MISSES:
             self._paused[key] = now + PAUSE_SECS
             self._misses.pop(key, None)
 
-    def clear(self, user: str) -> None:
-        self._misses.pop(user.lower(), None)
+    def clear(self, user: str, client: str = "-") -> None:
+        self._misses.pop(f"{user.lower()}|{client}", None)
 
 
 class Accounts:
     def __init__(self, store: ShopStore, admin_user: str | None, admin_password: str | None,
-                 lockout: Lockout | None = None) -> None:
+                 lockout: Lockout | None = None, stamp_key: str | None = None) -> None:
+        """``stamp_key``: the server's session secret, so stamps cannot be computed without it."""
         if admin_password is not None and len(admin_password) < MIN_PASSWORD:
             raise ValueError(f"ORDER_AGENT_ADMIN_PASSWORD must have at least {MIN_PASSWORD} characters")
         self.store = store
         self.admin_user = admin_user if admin_user and admin_password else None
         self._admin_password = admin_password if self.admin_user else None
         self.lockout = lockout or Lockout()
+        self._key = (stamp_key or secrets.token_hex(32)).encode("utf-8")
 
     # --- the owners' file
 
@@ -119,10 +127,7 @@ class Accounts:
         return folder / "access.yaml"
 
     def _read(self, shop_id: str) -> list[dict[str, str]]:
-        path = self._access_path(shop_id)
-        data = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}) if path.is_file() else {}
-        owners = data.get("owners") or []
-        return [o for o in owners if isinstance(o, dict) and "user" in o and "hash" in o]
+        return _owners_in(self._access_path(shop_id))
 
     def _write(self, shop_id: str, owners: list[dict[str, str]]) -> None:
         path = self._access_path(shop_id)
@@ -131,12 +136,21 @@ class Accounts:
         os.replace(temp, path)
 
     def _all_owners(self) -> dict[str, tuple[str, dict[str, str]]]:
-        """Every owner by lowercased user name: (shop, record)."""
+        """Every owner by lowercased user name: (shop, record). Reads only the access files, each on its own: one
+        that cannot be read is skipped and logged, and locks no one else out (the review)."""
         found: dict[str, tuple[str, dict[str, str]]] = {}
-        for entry in self.store.entries():
-            if entry.editable and self.store._folder(entry.id) is not None:
-                for owner in self._read(entry.id):
-                    found[owner["user"].lower()] = (entry.id, owner)
+        root = self.store.root
+        folders = sorted(p for p in root.iterdir() if p.is_dir() and p.name != STAGING) if root.is_dir() else []
+        for folder in folders:
+            if not SHOP_ID.fullmatch(folder.name) or not (folder / "vertical.yaml").is_file():
+                continue
+            try:
+                owners = _owners_in(folder / "access.yaml")
+            except AccountError as exc:
+                logger.warning(f"Admin panel: the owners of {folder.name!r} are skipped: {exc}")
+                continue
+            for owner in owners:
+                found.setdefault(owner["user"].lower(), (folder.name, owner))
         return found
 
     def owners(self, shop_id: str) -> list[str]:
@@ -148,7 +162,7 @@ class Accounts:
         """Adds an owner's sign-in to a shop; its one-time password, which is shown once and never stored."""
         if not isinstance(user, str) or not USER_LENGTH[0] <= len(user) <= USER_LENGTH[1]:
             raise AccountError(f"A user name must be {USER_LENGTH[0]} to {USER_LENGTH[1]} characters.")
-        if not USER.match(user):
+        if not USER.fullmatch(user):
             raise AccountError("A user name may hold only letters, digits, '.', '_' and '-'.")
         if user.lower() in self._all_owners() or (self.admin_user and user.lower() == self.admin_user.lower()):
             raise AccountError(f"The user name {user!r} is already used.")
@@ -165,36 +179,40 @@ class Accounts:
 
     # --- signing in
 
-    def check(self, user: str, password: str) -> Identity | None:
-        """Who signs in, or None (the same None for an unknown user and a wrong password). AccountError while the user
-        name is paused."""
+    def check(self, user: str, password: str, client: str = "-") -> Identity | None:
+        """Who signs in, or None (the same None, taking as long, for an unknown user, the admin's name and a wrong
+        password). AccountError while this user name is paused for this client."""
         if not isinstance(user, str) or not isinstance(password, str) or not user:
             return None
-        self.lockout.check(user)
+        self.lockout.check(user, client)
         if self.admin_user is not None and user.lower() == self.admin_user.lower():
+            password_ok(password, _DUMMY)  # as long as an owner's check: the admin's name does not show (the review)
             if hmac.compare_digest(password.encode("utf-8"), self._admin_password.encode("utf-8")):
-                self.lockout.clear(user)
-                return Identity(self.admin_user, "admin", None, _stamp(self._admin_password))
-            self.lockout.miss(user)
+                self.lockout.clear(user, client)
+                return Identity(self.admin_user, "admin", None, self._admin_stamp())
+            self.lockout.miss(user, client)
             return None
         found = self._all_owners().get(user.lower())
         if found is None:
             password_ok(password, _DUMMY)  # as long as a real check
-            self.lockout.miss(user)
+            self.lockout.miss(user, client)
             return None
         shop_id, owner = found
         if not password_ok(password, owner["hash"]):
-            self.lockout.miss(user)
+            self.lockout.miss(user, client)
             return None
-        self.lockout.clear(user)
-        return Identity(owner["user"], "owner", shop_id, _stamp(owner["hash"]))
+        self.lockout.clear(user, client)
+        return Identity(owner["user"], "owner", shop_id, _stamp(self._key, "owner:" + owner["hash"]))
+
+    def _admin_stamp(self) -> str:
+        return _stamp(self._key, "admin:" + (self._admin_password or ""))
 
     def current_stamp(self, user: str) -> str | None:
         """The stamp a session of this user must carry now; None when the user is gone."""
         if self.admin_user is not None and user.lower() == self.admin_user.lower():
-            return _stamp(self._admin_password)
+            return self._admin_stamp()
         found = self._all_owners().get(user.lower())
-        return _stamp(found[1]["hash"]) if found else None
+        return _stamp(self._key, "owner:" + found[1]["hash"]) if found else None
 
     def change_password(self, user: str, current: str, new: str) -> None:
         if not isinstance(new, str) or len(new) < MIN_PASSWORD:
@@ -206,3 +224,17 @@ class Accounts:
         owners = [{**o, "hash": hash_password(new)} if o["user"].lower() == user.lower() else o
                   for o in self._read(shop_id)]
         self._write(shop_id, owners)
+
+
+def _owners_in(path: Path) -> list[dict[str, str]]:
+    """The owners in one access file; AccountError when it cannot be read (not UTF-8, not YAML, not a mapping)."""
+    if not path.is_file():
+        return []
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        raise AccountError(f"{path.parent.name}/access.yaml cannot be read ({type(exc).__name__})") from None
+    owners = data.get("owners") if isinstance(data, dict) else None
+    if not isinstance(owners, list):
+        return []
+    return [o for o in owners if isinstance(o, dict) and isinstance(o.get("user"), str) and isinstance(o.get("hash"), str)]

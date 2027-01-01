@@ -46,7 +46,7 @@ def _hhmm(value: Any) -> Any:
 
 
 def _checked_id(value: str) -> str:
-    if not _ITEM_ID.match(value):
+    if not _ITEM_ID.fullmatch(value):  # fullmatch: "$" would let a trailing newline through (spec 021 review)
         raise ValueError(f"item id {value!r} must be lowercase letters and digits joined by '-'")
     return value
 
@@ -305,7 +305,7 @@ class _Package(_Strict):
     @field_validator("id")
     @classmethod
     def _id(cls, value: str) -> str:
-        if not _SHOP_ID.match(value):
+        if not _SHOP_ID.fullmatch(value):
             raise ValueError(f"id {value!r} must be lowercase letters, digits and underscores")
         return value
 
@@ -338,7 +338,7 @@ def _read(folder: Path, name: str, model: type[BaseModel]) -> Any:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise VerticalError(f"{where}: the file does not exist") from None
-    except (OSError, yaml.YAMLError) as exc:
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:  # a file saved as ANSI or UTF-16 is not UTF-8
         raise VerticalError(f"{where}: cannot be read ({exc})") from None
     if not isinstance(data, dict):
         raise VerticalError(f"{where}: must hold fields, not {type(data).__name__}")

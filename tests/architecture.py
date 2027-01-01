@@ -40,11 +40,12 @@ LAYERS = {
     },
     "shops": {
         # spec 021: the shops the admin panel edits, their sign-ins and sessions; checked by building the talk-to-order
-        # job, as the agent does at start. Paths and settings are passed in: no config, no web, no head.
-        "third_party": {"yaml"},
+        # job, as the agent does at start. Paths and settings are passed in: no config, no web, no head. loguru: a
+        # broken owners file is logged and skipped, as the job registry logs a broken shop.
+        "third_party": {"yaml", "loguru"},
         "internal": ("order_agent.model", "order_agent.jobs", "order_agent.shops"),
-        "forbidden": _THIRD_PARTY_BANNED + ("order_agent.controller", "order_agent.heads", "order_agent.evaltools",
-                                            "order_agent.config"),
+        "forbidden": tuple(m for m in _THIRD_PARTY_BANNED if m != "loguru")
+        + ("order_agent.controller", "order_agent.heads", "order_agent.evaltools", "order_agent.config"),
     },
     "heads/shared": {
         # Helpers both speech heads use (spec 011): no framework, no web stack.

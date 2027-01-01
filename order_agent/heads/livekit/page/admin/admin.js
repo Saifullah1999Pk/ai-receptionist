@@ -253,7 +253,7 @@
   }
 
   // one shop
-  async function showShop(shopId) {
+  async function showShop(shopId, note) {
     clear(app);
     const r = await api("GET", `/api/admin/shops/${encodeURIComponent(shopId)}`);
     if (!r.ok) { app.append(el("p", { text: (r.data && r.data.message) || "The shop could not be opened." })); return; }
@@ -339,7 +339,7 @@
       let edit;
       try { edit = toEdit(state, admin); } catch (e) { say(status, e.message, false); return; }
       const r = await api("POST", `/api/admin/shops/${encodeURIComponent(shopId)}`, { edit, version });
-      if (r.ok) { version = r.data.version; say(status, "Saved. The next call uses it.", true); showShop(shopId); }
+      if (r.ok) { version = r.data.version; showShop(shopId, "Saved. The next call uses it."); }
       else say(status, (r.data && r.data.message) || "Not saved.", false);
     }
 
@@ -351,6 +351,7 @@
     app.append(menu);
     drawMenu();
     if (editable) app.append(el("div", { class: "actions" }, el("button", { type: "button", class: "primary", text: "Save", on: { click: save } })), status);
+    if (note) say(status, note, true); // after a save the page is drawn again: the message stays (the review)
     if (editable) app.append(await historyCard(shopId, () => version, status));
     if (editable && admin) app.append(await ownersCard(shopId));
   }
@@ -363,7 +364,7 @@
     for (const old of r.data) {
       list.append(el("li", {}, document.createTextNode(`${old.saved_at} `), el("button", { type: "button", text: "Bring back", on: { click: async () => {
         const back = await api("POST", `/api/admin/shops/${encodeURIComponent(shopId)}/restore`, { name: old.name, version: version() });
-        if (back.ok) showShop(shopId); else say(status, (back.data && back.data.message) || "Not brought back.", false);
+        if (back.ok) showShop(shopId, "Brought back."); else say(status, (back.data && back.data.message) || "Not brought back.", false);
       } } })));
     }
     card.append(list);

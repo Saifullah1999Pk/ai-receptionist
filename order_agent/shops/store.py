@@ -14,6 +14,7 @@ import os
 import re
 import secrets
 import shutil
+import time as clock_time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, time, timezone
@@ -36,6 +37,8 @@ STAGING = ".staging"
 DETAILS = ("name", "fees", "minimum_order", "delivery_minutes", "delivery_areas", "opening_hours", "payment")
 ADMIN_ONLY = ("currency", "timezone", "limits")
 NEEDS_A_MENU = "needs a menu: add at least one item and save"
+REPLACE_TRIES = 5  # Windows refuses to replace a file another process has open for a moment: try again
+REPLACE_WAIT_SECS = 0.2
 
 
 class StoreError(ValueError):
@@ -99,10 +102,25 @@ def _dump(data: dict[str, Any]) -> bytes:
 
 
 def _load(path: Path) -> dict[str, Any]:
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    """A YAML file that holds fields; StoreError with a plain reason otherwise (unreadable, not UTF-8, a list...)."""
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        raise StoreError(f"{path.name} cannot be read ({type(exc).__name__})") from None
     if not isinstance(data, dict):
         raise StoreError(f"{path.name} does not hold a shop")
     return data
+
+
+def _replace(src: Path, dst: Path) -> None:
+    for attempt in range(REPLACE_TRIES):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if attempt == REPLACE_TRIES - 1:
+                raise
+            clock_time.sleep(REPLACE_WAIT_SECS)
 
 
 def slug(name: str) -> str:
@@ -133,7 +151,7 @@ class ShopStore:
 
     def _folder(self, shop_id: str) -> Path | None:
         """The shop's own folder in the shops folder; None when the id is unsafe or there is none."""
-        if not isinstance(shop_id, str) or not SHOP_ID.match(shop_id):
+        if not isinstance(shop_id, str) or not SHOP_ID.fullmatch(shop_id):
             return None
         folder = self.root / shop_id
         return folder if (folder / "vertical.yaml").is_file() else None
@@ -143,7 +161,7 @@ class ShopStore:
         folder = self._folder(shop_id)
         if folder is not None:
             return folder, True
-        if isinstance(shop_id, str) and SHOP_ID.match(shop_id):
+        if isinstance(shop_id, str) and SHOP_ID.fullmatch(shop_id):
             sample = self._sample_folders().get(shop_id)
             if sample is not None:
                 return sample, False
@@ -160,8 +178,8 @@ class ShopStore:
                 continue
             try:
                 raw = _load(folder / "menu.yaml")
-            except (OSError, yaml.YAMLError, StoreError) as exc:
-                found.append(ShopEntry(folder.name, folder.name, True, f"menu.yaml cannot be read ({exc})"))
+            except StoreError as exc:
+                found.append(ShopEntry(folder.name, folder.name, True, str(exc)))
                 continue
             name = str(raw.get("name") or folder.name)
             if folder.name in samples:
@@ -172,8 +190,8 @@ class ShopStore:
                 try:
                     load_vertical(folder)
                     error = ""
-                except VerticalError as exc:
-                    error = str(exc)
+                except Exception as exc:  # noqa: BLE001 - shown to the admin, never raised (FR-008)
+                    error = str(exc) or type(exc).__name__
                 found.append(ShopEntry(folder.name, name, True, error))
         return found
 
@@ -183,8 +201,11 @@ class ShopStore:
         folder, editable = self._find(shop_id)
         package = _load(folder / "vertical.yaml")
         menu_path = folder / str(package.get("catalogue", "menu.yaml"))
-        data = menu_path.read_bytes()
-        raw = yaml.safe_load(data.decode("utf-8")) or {}
+        try:
+            data = menu_path.read_bytes()
+        except OSError:
+            raise StoreError(f"{menu_path.name} cannot be read") from None
+        raw = _load(menu_path)
         policies = _load(folder / str(package.get("policies", "policies.yaml")))
         details = {k: raw.get(k) for k in DETAILS if k in raw}
         if isinstance(details.get("opening_hours"), dict):
@@ -197,7 +218,7 @@ class ShopStore:
 
     def history(self, shop_id: str) -> list[dict[str, str]]:
         folder, _ = self._find(shop_id)
-        names = sorted((p.name for p in (folder / "history").glob("menu-*.yaml") if _HISTORY_NAME.match(p.name)),
+        names = sorted((p.name for p in (folder / "history").glob("menu-*.yaml") if _HISTORY_NAME.fullmatch(p.name)),
                        reverse=True)
         return [{"name": n, "saved_at": f"{n[5:9]}-{n[9:11]}-{n[11:13]}T{n[14:16]}:{n[16:18]}:{n[18:20]}Z"}
                 for n in names]
@@ -207,14 +228,14 @@ class ShopStore:
     def create(self, shop_id: str, name: str, currency: str, zone: str) -> ShopView:
         """A new shop with the standard policies and a menu with no items yet (the agent offers it after its first
         save with an item)."""
-        if not isinstance(shop_id, str) or not SHOP_ID.match(shop_id):
+        if not isinstance(shop_id, str) or not SHOP_ID.fullmatch(shop_id):
             raise StoreError("The shop id must be lowercase letters, digits and underscores, such as corner_cafe.")
         if shop_id in self._sample_folders() or (self.root / shop_id).exists():
             raise StoreError(f"The id {shop_id!r} is already used by another shop.")
         name = (name or "").strip() if isinstance(name, str) else ""
         if not 1 <= len(name) <= MAX_NAME:
             raise StoreError(f"The shop's name must be 1 to {MAX_NAME} characters.")
-        if not isinstance(currency, str) or not _CURRENCY.match(currency):
+        if not isinstance(currency, str) or not _CURRENCY.fullmatch(currency):
             raise StoreError("The currency must be 3 capital letters, such as PKR.")
         _check_zone(zone)
         staged = self._staging()
@@ -263,18 +284,25 @@ class ShopStore:
             raise StoreError(f"Only the admin can change the {' and '.join(w.replace('timezone', 'time zone') for w in changed_admin_only)}.")
         menu = self._menu(shop_id, current, edit)
         new_policies = {**policies, "limits": new_limits}
+        old_policies = (folder / "policies.yaml").read_bytes()
         staged = self._staging()
         try:
             shutil.copyfile(folder / "vertical.yaml", staged / "vertical.yaml")
-            (staged / "policies.yaml").write_bytes(_dump(new_policies) if new_limits != limits
-                                                   else (folder / "policies.yaml").read_bytes())
+            (staged / "policies.yaml").write_bytes(_dump(new_policies) if new_limits != limits else old_policies)
             menu_bytes = _dump(menu)
             (staged / "menu.yaml").write_bytes(menu_bytes)
             self._check(shop_id, staged)
-            self._keep(folder, current_bytes)
-            if new_limits != limits:
-                os.replace(staged / "policies.yaml", folder / "policies.yaml")
-            os.replace(staged / "menu.yaml", folder / "menu.yaml")
+            try:
+                _replace(staged / "menu.yaml", folder / "menu.yaml")  # the menu first: the part the agent reads
+                if new_limits != limits:
+                    try:
+                        _replace(staged / "policies.yaml", folder / "policies.yaml")
+                    except OSError:
+                        (folder / "menu.yaml").write_bytes(current_bytes)  # back as it was: all or nothing
+                        raise
+            except OSError:
+                raise StoreError("The shop could not be saved just now; try again.") from None
+            self._keep(folder, current_bytes)  # history only for a save that happened
         finally:
             shutil.rmtree(staged, ignore_errors=True)
         return _version(menu_bytes)
@@ -282,7 +310,7 @@ class ShopStore:
     def restore(self, shop_id: str, name: str, base_version: str, *, admin: bool) -> str:
         """Brings back a menu from the shop's history, as a save (so the menu it replaces is kept too)."""
         folder, _ = self._find(shop_id)
-        if not isinstance(name, str) or not _HISTORY_NAME.match(name) or not (folder / "history" / name).is_file():
+        if not isinstance(name, str) or not _HISTORY_NAME.fullmatch(name) or not (folder / "history" / name).is_file():
             raise StoreError("There is no such saved version.")
         old = _load(folder / "history" / name)
         edit = {"details": {k: old[k] for k in DETAILS if k in old}, "sections": old.get("sections") or [],
@@ -321,6 +349,9 @@ class ShopStore:
                 "sections": sections, "toppings": toppings}
         for key in DETAILS:
             menu[key] = details.get(key, current.get(key))
+        name = menu.get("name")
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= MAX_NAME:
+            raise StoreError(f"The shop's name must be 1 to {MAX_NAME} characters.")
         if not menu["toppings"]:
             menu.pop("toppings")
         if isinstance(menu.get("timezone"), str):
@@ -345,7 +376,7 @@ class ShopStore:
             n += 1
             path = history / f"menu-{stamp}-{n}.yaml"
         path.write_bytes(menu_bytes)
-        kept = sorted((p for p in history.glob("menu-*.yaml") if _HISTORY_NAME.match(p.name)), key=lambda p: p.name)
+        kept = sorted((p for p in history.glob("menu-*.yaml") if _HISTORY_NAME.fullmatch(p.name)), key=lambda p: p.name)
         for old in kept[:-HISTORY_KEPT]:
             old.unlink()
 
@@ -364,7 +395,7 @@ def _give_ids(entries: list[dict[str, Any]]) -> None:
     for entry in entries:
         given = entry.get("id")
         if given not in (None, ""):
-            if not isinstance(given, str) or not _ITEM_ID.match(given):
+            if not isinstance(given, str) or not _ITEM_ID.fullmatch(given):
                 raise StoreError(f"The id {given!r} must be lowercase letters and digits joined by '-', such as green-tea.")
             used.add(given)
     for entry in entries:

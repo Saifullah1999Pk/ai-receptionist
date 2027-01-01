@@ -8,8 +8,9 @@ request came over HTTPS. An owner's session names one shop: every other shop is 
 
 from __future__ import annotations
 
+import asyncio
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from dataclasses import asdict
 from http.cookies import SimpleCookie
 from pathlib import Path
@@ -44,6 +45,8 @@ class AdminPanel:
         self.samples = Path(samples)
         self.standard_policies = Path(standard_policies)
         self._parts: tuple[ShopStore, Accounts, Sessions] | None = None
+        # Sign-ins hash slowly on purpose: at most two at once, in threads, so they never hold up calls (the review)
+        self.sign_ins = asyncio.Semaphore(2)
 
     def parts(self) -> tuple[ShopStore, Accounts, Sessions]:
         if self._parts is None:
@@ -52,7 +55,8 @@ class AdminPanel:
                 raise _Answer(503, "not_set_up", "The admin panel is not set up on this server.")
             try:
                 store = ShopStore(s.shops_dir, self.samples, self.standard_policies)
-                self._parts = (store, Accounts(store, s.admin_user, s.admin_password), Sessions(s.session_secret))
+                accounts = Accounts(store, s.admin_user, s.admin_password, stamp_key=s.session_secret)
+                self._parts = (store, accounts, Sessions(s.session_secret))
             except ValueError as exc:  # a setting too short: the message names the setting, never its value
                 logger.error(f"The admin panel is not set up: {exc}")
                 raise _Answer(503, "not_set_up", "The admin panel is not set up on this server.") from None
@@ -103,6 +107,16 @@ def _from_another_site(scope) -> bool:
     return origin is not None and origin.partition(b"://")[2].lower() != (_header(scope, b"host") or b"").lower()
 
 
+def _client(scope) -> str:
+    """Who asks, for the sign-in pause: behind our own proxy (a request from this machine) the last address the proxy
+    added to X-Forwarded-For, which a client cannot forge; else the address that connected."""
+    peer = (scope.get("client") or ("-", 0))[0] or "-"
+    forwarded = _header(scope, b"x-forwarded-for")
+    if peer in ("127.0.0.1", "::1") and forwarded:
+        return forwarded.decode("latin-1").split(",")[-1].strip() or peer
+    return peer
+
+
 def _https(scope) -> bool:
     return scope.get("scheme") == "https" or (_header(scope, b"x-forwarded-proto") or b"").lower() == b"https"
 
@@ -130,7 +144,7 @@ def _token(scope) -> str | None:
 # --- the endpoints
 
 
-Handler = Callable[["_Request"], Awaitable[tuple[int, Any, list]]]
+Handler = Callable[["_Request"], tuple[int, Any, list]]  # run in a worker thread: the store and hashing block
 
 
 class _Request:
@@ -160,9 +174,9 @@ class AdminEndpoint:
         try:
             store, accounts, sessions = self.panel.parts()
             body: Any = None
+            if _from_another_site(scope):  # GET too: the runner's CORS lets any site read with the cookie (the review)
+                raise _Answer(403, "forbidden", "This page may not do that.")
             if method in ("POST", "DELETE"):
-                if _from_another_site(scope):
-                    raise _Answer(403, "forbidden", "This page may not do that.")
                 if method == "POST":
                     kind = (_header(scope, b"content-type") or b"").split(b";")[0].strip().lower()
                     if kind != b"application/json":
@@ -172,17 +186,14 @@ class AdminEndpoint:
                         raise _Answer(413, "bad_request", "That is too large.")
                     try:
                         body = json.loads(raw or b"{}")
-                    except ValueError:
+                    except (ValueError, RecursionError):
                         raise _Answer(400, "bad_request", "That could not be read.") from None
             request = _Request(self.panel, scope, body)
             if self.signed_in:
-                who = sessions.read(_token(scope))
-                if who is None or accounts.current_stamp(who.user) != who.stamp:
-                    raise _Answer(401, "signed_out", "Please sign in.")
-                if self.admin and who.role != "admin":
-                    raise _Answer(403, "forbidden", "Only the admin can do that.")
-                request.who = who
-            status, data, extra = await handler(request)
+                status, data, extra = await asyncio.to_thread(self._run, handler, request, accounts, sessions)
+            else:
+                async with self.panel.sign_ins:
+                    status, data, extra = await asyncio.to_thread(self._run, handler, request, accounts, sessions)
         except _Answer as answer:
             await _json(send, answer.status, {"error": answer.error, "message": answer.message})
             return
@@ -194,6 +205,16 @@ class AdminEndpoint:
             return
         await _json(send, status, data, extra)
 
+    def _run(self, handler: Handler, request: "_Request", accounts: Accounts, sessions: Sessions):
+        if self.signed_in:
+            who = sessions.read(_token(request.scope))
+            if who is None or accounts.current_stamp(who.user) != who.stamp:
+                raise _Answer(401, "signed_out", "Please sign in.")
+            if self.admin and who.role != "admin":
+                raise _Answer(403, "forbidden", "Only the admin can do that.")
+            request.who = who
+        return handler(request)
+
 
 def _shop_for(request: _Request) -> str:
     """The shop in the path, when this session may see it (an owner: only their own; else "not found")."""
@@ -204,11 +225,12 @@ def _shop_for(request: _Request) -> str:
     return shop_id
 
 
-async def _login(request: _Request):
+def _login(request: _Request):
     _, accounts, sessions = request.panel.parts()
     user, password = request.field("user"), request.field("password")
     try:
-        who = accounts.check(user, password) if isinstance(user, str) and isinstance(password, str) else None
+        who = (accounts.check(user, password, client=_client(request.scope))
+               if isinstance(user, str) and isinstance(password, str) else None)
     except AccountError as paused:
         raise _Answer(429, "paused", str(paused)) from None
     if who is None:
@@ -217,16 +239,16 @@ async def _login(request: _Request):
     return 200, {"user": who.user, "role": who.role, "shop": who.shop}, [cookie]
 
 
-async def _logout(request: _Request):
+def _logout(request: _Request):
     return 200, {"ok": True}, [_cookie(request.scope, "", 0)]
 
 
-async def _me(request: _Request):
+def _me(request: _Request):
     who = request.who
     return 200, {"user": who.user, "role": who.role, "shop": who.shop}, []
 
 
-async def _shops(request: _Request):
+def _shops(request: _Request):
     store, _, _ = request.panel.parts()
     entries = store.entries()
     if request.who.role == "owner":
@@ -234,7 +256,7 @@ async def _shops(request: _Request):
     return 200, [asdict(e) for e in entries], []
 
 
-async def _create(request: _Request):
+def _create(request: _Request):
     if request.who.role != "admin":
         raise _Answer(403, "forbidden", "Only the admin can do that.")
     store, _, _ = request.panel.parts()
@@ -243,7 +265,7 @@ async def _create(request: _Request):
     return 201, asdict(view), []
 
 
-async def _read_shop(request: _Request):
+def _read_shop(request: _Request):
     store, _, _ = request.panel.parts()
     shop_id = _shop_for(request)
     try:
@@ -255,7 +277,7 @@ async def _read_shop(request: _Request):
     return 200, asdict(view), []
 
 
-async def _save_shop(request: _Request):
+def _save_shop(request: _Request):
     store, _, _ = request.panel.parts()
     shop_id = _shop_for(request)
     if store._folder(shop_id) is None and request.who.role == "owner":
@@ -268,12 +290,12 @@ async def _save_shop(request: _Request):
     return 200, {"version": new}, []
 
 
-async def _history(request: _Request):
+def _history(request: _Request):
     store, _, _ = request.panel.parts()
     return 200, store.history(_shop_for(request)), []
 
 
-async def _restore(request: _Request):
+def _restore(request: _Request):
     store, _, _ = request.panel.parts()
     shop_id = _shop_for(request)
     name, version = request.field("name"), request.field("version")
@@ -283,12 +305,12 @@ async def _restore(request: _Request):
     return 200, {"version": new}, []
 
 
-async def _owners(request: _Request):
+def _owners(request: _Request):
     _, accounts, _ = request.panel.parts()
     return 200, accounts.owners(request.params.get("shop_id", "")), []
 
 
-async def _add_owner(request: _Request):
+def _add_owner(request: _Request):
     _, accounts, _ = request.panel.parts()
     shop_id = request.params.get("shop_id", "")
     user = request.field("user")
@@ -297,20 +319,20 @@ async def _add_owner(request: _Request):
     return 201, {"user": user, "password": one_time}, []  # shown once; never stored or logged
 
 
-async def _remove_owner(request: _Request):
+def _remove_owner(request: _Request):
     _, accounts, _ = request.panel.parts()
     accounts.remove_owner(request.params.get("shop_id", ""), request.params.get("user", ""))
     return 200, {"ok": True}, []
 
 
-async def _password(request: _Request):
+def _password(request: _Request):
     _, accounts, sessions = request.panel.parts()
     who = request.who
     if who.role != "owner":
         raise _Answer(403, "forbidden", "The admin's password is set on the server.")
     current, new = request.field("current"), request.field("new")
     accounts.change_password(who.user, current if isinstance(current, str) else "", new if isinstance(new, str) else "")
-    fresh = accounts.check(who.user, new)
+    fresh = accounts.check(who.user, new, client=_client(request.scope))
     cookie = _cookie(request.scope, sessions.issue(fresh), SESSION_HOURS * 3600)
     return 200, {"ok": True}, [cookie]
 

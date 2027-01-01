@@ -215,6 +215,11 @@ def _shop_choice(shop: Vertical) -> dict:
     }
 
 
+class _NoCart:
+    async def submit(self, order):  # pragma: no cover - never called
+        raise AssertionError("a check builds the job, it sends nothing")
+
+
 class _TalkToOrder:
     """The samples (the repository's ``verticals/``, strict: a broken one stops the start, FR-009 of spec 015) and the
     shops folder the admin panel edits (spec 021): there each shop loads on its own, and one that fails, or whose id is
@@ -235,8 +240,9 @@ class _TalkToOrder:
         for folder in folders:
             try:
                 shop = load_vertical(folder)
-            except (VerticalError, OSError) as exc:
-                problems[folder.name] = str(exc)
+                TalkToOrderJob(shop, _NoCart())  # the agent's start check, per shop: one that fails is skipped
+            except Exception as exc:  # noqa: BLE001 - anything one shop's files do must not stop the others (FR-008)
+                problems[folder.name] = str(exc) or type(exc).__name__
                 continue
             if shop.id in taken:
                 problems[folder.name] = f"the id {shop.id!r} is already used by another shop"
@@ -273,11 +279,7 @@ class _TalkToOrder:
         """Every package loads, and its job could be built (its capabilities exist, every enforced policy is checked):
         ValueError otherwise, so a wrong file stops the agent from starting (FR-009, FR-013, FR-016)."""
 
-        class _NoCart:
-            async def submit(self, order):  # pragma: no cover - never called
-                raise AssertionError("a check builds the job, it sends nothing")
-
-        for shop in self._shops():
+        for shop in self._samples():  # the shops folder's were checked, one by one, as they were read
             TalkToOrderJob(shop, _NoCart())
 
     def shop(self, shop_id: str) -> Vertical:

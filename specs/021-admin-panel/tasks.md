@@ -52,7 +52,7 @@ Each task: write the tests, see them fail, write the code, see everything pass, 
 
 - [x] T010 SC-001: a shop made through the store gets a scripted text-mode order at its changed price
   (`livekit_textsim.py`, Gemini's free tier); the result in `specs/021-admin-panel/research.md`.
-- [ ] T011 `README.md` (settings, the panel, the proxy step) and `docs/admin-panel.md`; the unit test count; the
+- [x] T011 `README.md` (settings, the panel, the proxy step) and `docs/admin-panel.md`; the unit test count; the
   full suite; secrets scan; push; pull request; CI; review; fixes. Saif merges.
 
 ## Dependencies

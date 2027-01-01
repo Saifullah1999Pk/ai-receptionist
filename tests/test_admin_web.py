@@ -200,3 +200,37 @@ def test_no_answer_holds_a_password_hash_or_secret(tmp_path):
                                           "/api/admin/shops/corner_cafe/owners", "/api/admin/shops/corner_cafe/history")]
     for text in texts:
         assert "scrypt$" not in text and SECRET not in text and ADMIN["password"] not in text and one_time not in text
+
+
+# --- the review (2027-01-01)
+
+def test_an_owner_cannot_read_or_restore_another_shops_history(tmp_path):
+    client, _ = _app(tmp_path)
+    _signed_in(client)
+    one_time = _shop_with_owner(client)
+    client.post("/api/admin/shops", json={"id": "tea_house", "name": "Tea House", "currency": "PKR", "timezone": "Asia/Karachi"})
+    client.post("/api/admin/logout", json={})
+    _signed_in(client, {"user": "sara.k", "password": one_time})
+    assert client.get("/api/admin/shops/tea_house/history").status_code == 404
+    assert client.post("/api/admin/shops/tea_house/restore", json={"name": "menu-x.yaml", "version": "x"}).status_code == 404
+
+
+def test_another_site_cannot_read_either(tmp_path):
+    client, _ = _app(tmp_path)
+    _signed_in(client)
+    for path in ("/api/admin/shops", "/api/admin/me", "/api/admin/shops/demo_pizza"):
+        assert client.get(path, headers={"origin": "https://evil.example"}).status_code == 403, path
+    assert client.get("/api/admin/shops").status_code == 200  # our own page sends no Origin on a GET
+
+
+def test_deeply_nested_json_is_refused_plainly(tmp_path):
+    client, _ = _app(tmp_path)
+    response = client.post("/api/admin/login", content=b"[" * 100000, headers={"content-type": "application/json"})
+    assert response.status_code == 400
+
+
+def test_a_shop_id_with_a_newline_is_refused(tmp_path):
+    client, _ = _app(tmp_path)
+    _signed_in(client)
+    response = client.post("/api/admin/shops", json={"id": "nl\n", "name": "X", "currency": "PKR", "timezone": "Asia/Karachi"})
+    assert response.status_code == 422

@@ -42,14 +42,14 @@
 | --- | --- |
 | `Identity.role` | `admin` or `owner` |
 | `Identity.shop` | the one shop an owner may see; none for the admin |
-| `Identity.stamp` | 12 characters of a SHA-256 of the stored hash (the admin's: of the admin password); a token can be read by its holder, so it never holds the hash itself; a changed password ends the session |
+| `Identity.stamp` | 16 characters of an HMAC-SHA256, under the session secret, of the stored hash (the admin's: of the admin password); a token can be read by its holder, so the stamp tells nothing about a password (the review); a changed password ends the session |
 | `Identity.expires` | 12 hours after sign-in |
 
 ## Lockout
 
 | Field | Constraint |
 | --- | --- |
-| `Lockout.misses` | 5 wrong passwords for one user name |
+| `Lockout.misses` | 5 wrong passwords for one user name from one client (behind our proxy, the last `X-Forwarded-For` address) |
 | `Lockout.pause` | 15 minutes |
 
 ## Edit (what the page sends)
