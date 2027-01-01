@@ -440,7 +440,7 @@ same branch cancels the older one.
 Run the voice tests here, with the key from your own `.env` (it never leaves your machine):
 
 ```bash
-UV_ENV_FILE=.env uv run --with "voiceregress @ git+https://github.com/Saifullah1999Pk/voiceregress@d390a55af1a12046d1a3282a2117c61441c30e38" python voice_ci.py
+UV_ENV_FILE=.env uv run --with "voiceregress @ git+https://github.com/Saifullah1999Pk/voiceregress@c578c5c4e649835ac834f3f101f55b65bc535c36" python voice_ci.py
 ```
 
 A red job blocks merging only once it is a required check (Settings, Branches, a rule for `main` that requires it).
@@ -493,7 +493,7 @@ The eval tools in `order_agent/evaltools` sit beside these layers.
 | `order_agent/model/dishes.py` | Model | `COMMON_DISHES`: dish words common on Pakistani restaurant calls, given to Deepgram as key terms besides the call's own names (spec 013) |
 | `order_agent/model/planning.py` | Model | Menu mode: which dishes are on the menu as heard (named by the restaurant, or asked about and affirmed), and the checks on the plan_order plan |
 | `order_agent/model/menu_lookup.py` | Model | The help line's menu lookup: a dish, a section or a fee by name, answered only from the restaurant file; every amount the file holds |
-| `order_agent/model/spoken_numbers.py` | Model | Every amount a line of speech could mean (digits, number words, lakh/crore); domain-free |
+| `order_agent/model/spoken_numbers.py` | Model | Every amount a line of speech could mean (digits, with Pakistani grouping "1,50,000" too; number words, lakh/crore, "two and a half lakh"); domain-free |
 | `order_agent/model/rules.py` | Model | The rules engine; every tool call is checked here |
 | `order_agent/model/report.py` | Model | The per-call report (JSON and plain-English summary) |
 | `order_agent/model/vertical.py` | Model | Spec 015: a vertical package (`vertical.yaml`, the catalogue, the policies) read and checked with plain errors; items found by name; opening hours in the shop's time zone ("00:00 to 00:00" is all day) |

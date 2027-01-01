@@ -30,12 +30,12 @@ jobs:
           python-version: "3.12"
           enable-cache: true
       - run: uv sync --locked
-      # voiceregress v0.24.0, pinned by its commit (a tag can be moved); installed in a step without the key
+      # voiceregress v0.25.0, pinned by its commit (a tag can be moved); installed in a step without the key
       - run: uv run --with "$VOICEREGRESS" voiceregress --help > /dev/null
         env:
-          VOICEREGRESS: voiceregress @ git+https://github.com/Saifullah1999Pk/voiceregress@d390a55af1a12046d1a3282a2117c61441c30e38
+          VOICEREGRESS: voiceregress @ git+https://github.com/Saifullah1999Pk/voiceregress@c578c5c4e649835ac834f3f101f55b65bc535c36
       - name: Replay the approved voice tests
         env:
-          VOICEREGRESS: voiceregress @ git+https://github.com/Saifullah1999Pk/voiceregress@d390a55af1a12046d1a3282a2117c61441c30e38
+          VOICEREGRESS: voiceregress @ git+https://github.com/Saifullah1999Pk/voiceregress@c578c5c4e649835ac834f3f101f55b65bc535c36
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }} # empty without the secret, and on a fork's pull request
         run: uv run --with "$VOICEREGRESS" python voice_ci.py
