@@ -107,8 +107,8 @@ _DONE = {
 }
 # The caller's WhatsApp message; a message to the staff is staff_handover's (the re-review of 2027-01-02)
 _SENT = re.compile(r"\b(?:sent|messaged|texted|on\s+its\s+way)\b", re.I)
-_MESSAGE = re.compile(r"\bwhats\s*app\b|\bconfirmation\b", re.I)
-_WILL_GET = re.compile(r"\b(?:get|receive|expect)\b[^,;.?!]*\b(?:whats\s*app|confirmation)\b", re.I)
+_MESSAGE = re.compile(r"\bwhats\s*app\b|\bconfirmation\b|\bmessage\b|\btext\b|\byou\b", re.I)
+_WILL_GET = re.compile(r"\b(?:get|receive|expect)\b[^,;?!]*\b(?:whats\s*app|confirmation|message|text)\b", re.I)
 _TO_STAFF = re.compile(r"\b(?:staff|team|reception|colleagues?)\b", re.I)
 # The verb of the change, as the caller says yes to it ("Yes, cancel it."): taken out before the yes is judged, for
 # that change only ("Yes, cancel it." to a new booking is no yes; the review of 2027-01-02)

@@ -605,3 +605,27 @@ def test_a_time_or_a_title_inside_a_claim_does_not_hide_it(sentence):
 ])
 def test_true_sentences_the_re_review_found_are_said(sentence):
     assert Desk().cap.check_sentence(sentence) is None
+
+
+# --- the second re-review of 2027-01-02
+
+
+@pytest.mark.parametrize("sentence", [
+    "You're all booked for Tuesday.", "You're all booked!", "Great, you're all booked with Dr Khan.",
+    "I've just booked you in for Tuesday at 11:00.", "You're booked for Tuesday with no extra charge.",
+    "You're booked — no need to worry.", "Your appointment at 10 a.m. is booked.",
+    "Your appointment at 10 a.m. on Tuesday is confirmed.", "I've messaged you the details.",
+    "You'll get a message with the details shortly.",
+    "Great, you're all booked with Dr Khan and I'll send the details on WhatsApp.",
+])
+def test_claims_the_second_re_review_found_are_not_said_before_they_are_true(sentence):
+    assert Desk().cap.check_sentence(sentence) is not None
+
+
+@pytest.mark.parametrize("sentence", [
+    "Tuesday is all booked, I'm afraid.", "Dr Khan is fully booked on Friday.", "It's fully booked on Monday.",
+    "We have changed nothing yet.", "I've sent your question to the staff.",
+    "The staff will get your message and call you back.",
+])
+def test_taken_times_and_staff_messages_are_still_said(sentence):
+    assert Desk().cap.check_sentence(sentence) is None

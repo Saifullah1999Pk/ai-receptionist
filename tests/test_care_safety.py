@@ -219,3 +219,15 @@ def test_a_unit_without_a_number_is_no_dose(sentence):
 def test_ten_units_and_a_tablet_are_doses():
     assert build("care_safety").check_sentence("Ten units of insulin.") is not None
     assert build("care_safety").check_sentence("Take a tablet at night.") is not None
+
+
+# --- the second re-review of 2027-01-02
+
+
+@pytest.mark.parametrize("sentence", [
+    "Someone will call you back before the end of the day.", "The staff will call you back when they are free.",
+    "Someone will call you back once the clinic opens.", "Someone will call you back after lunch.",
+    "Before the end of the day, someone will call you back.",
+])
+def test_a_call_back_promise_with_a_time_is_still_a_promise(sentence):
+    assert build("staff_handover").check_sentence(sentence) is not None

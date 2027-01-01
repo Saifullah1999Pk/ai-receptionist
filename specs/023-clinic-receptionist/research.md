@@ -152,3 +152,22 @@ dropped; (E) "the fee for 2027" read 2027 as a fee; (F) a broken calendar file s
 and the file is left for someone to look at; (G) "a unit of" was a dose: units need a number. Left as accepted: "All
 done, see you Monday" (no verb) is not judged; `find` trusts one calendar per business (the `business` property is
 not checked).
+
+### The second re-review (2027-01-02)
+
+A-G fixed (A partly: "a.m." split a clause). Its new findings showed the claim checker was being patched case by
+case, so `claims.py` was rewritten around who a clause is about: the caller, the agent or the booking ("you're all
+booked", "I've just booked you", "it's booked", "your appointment at 10 a.m. is booked") is a claim unless the time is
+taken ("it's already booked"); a clause about something else ("Tuesday is all booked", "Monday is fully booked") is
+not; "I'm afraid" or "sorry" in front does not change whose clause it is. A negation counts only before the verb, or
+"nothing"/"not yet" right after it ("booked with no extra charge" is a claim). A condition excuses a claim or a
+promise only when it is about the caller or the agent ("once it's booked", "if you say yes", "after I book it"), not
+a time ("someone will call you back before the end of the day" is a promise). Dashes and "a.m." are handled. "I've
+messaged you the details" and "you'll get a message" are promises of the caller's message again, with messages to
+the staff left out. "Of" and "for" no longer make a fee a year: "a fee of 2050" is judged, and "the fee for 2027 is
+2000 rupees" is dropped, the safe side.
+
+Accepted, as the reviews left them: "All done, see you Monday" (no verb) is not judged; "The consultation is for
+2100." has no money word, so the fee guard does not read it; a claim checker of patterns can never be complete, so
+the instructions also tell the agent never to say these before the tools do, and the report keeps every sentence
+dropped.

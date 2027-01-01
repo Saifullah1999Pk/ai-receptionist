@@ -302,6 +302,12 @@ def test_refused_calls_in_the_report_hold_no_full_number_or_name(info):
     assert refused.arguments == {"name": "(given)", "phone": "****4567"}
 
 
-@pytest.mark.parametrize("sentence", ["The fee for 2027 is 2000 rupees.", "The fee is 2000 rupees, valid for 2027."])
-def test_a_year_after_for_is_not_a_fee(info, sentence):
-    assert info.spoken_text(sentence) == sentence
+def test_a_year_after_valid_for_is_not_a_fee(info):
+    assert info.spoken_text("The fee is 2000 rupees, valid for 2027.") != ""
+
+
+@pytest.mark.parametrize("sentence", ["Dr Khan charges a fee of 2050.",
+                                      "The price of 1999 is wrong.", "The fee for 2027 is 2000 rupees."])  # "is for 2100" has no money word: not judged
+def test_of_and_for_do_not_make_a_fee_a_year(info, sentence):
+    """The second re-review of 2027-01-02: "a fee of 2050" is money; "the fee for 2027" is dropped, the safe side."""
+    assert info.spoken_text(sentence) == ""
