@@ -70,3 +70,8 @@ and parallel owner adds lost owners. Fixed test first:
 - **Accepted, not changed:** there is no limit per user name across many addresses, and the in-memory miss counts are
   not pruned. The one-time passwords are 16 random characters and chosen passwords at least 12, so guessing across
   addresses stays hopeless; a restart clears the counts.
+
+The second re-review found everything fixed, no deadlock, and "ready to merge", with two small points, both fixed
+test first: at most 2 sign-ins in hand from one address (so one address cannot fill the queue and turn the admin
+away), and the owners' file replaced with the same retries as the menu (on Windows a sign-in reading it blocks it for
+a moment), with a plain "try again" if it stays busy.

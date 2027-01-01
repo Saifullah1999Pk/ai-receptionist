@@ -26,6 +26,7 @@ from order_agent.shops.store import ShopStore, Stale, StoreError
 SESSION_COOKIE = "ra_admin"
 SIGN_INS_AT_ONCE = 2  # each checks a password slowly on purpose, in a thread
 SIGN_INS_WAITING = 12  # running or waiting; more are answered 429 at once (the re-review)
+SIGN_INS_PER_ADDRESS = 2  # in hand from one address, so one address cannot fill the queue and turn the admin away
 PAGE_DIR = Path(__file__).parent / "page" / "admin"
 _FILES = {"admin.js": "text/javascript; charset=utf-8", "admin.css": "text/css; charset=utf-8"}
 MAX_BODY = 256 * 1024  # a whole menu; far above any real one
@@ -50,6 +51,7 @@ class AdminPanel:
         # Sign-ins hash slowly on purpose: at most two at once, in threads, so they never hold up calls (the review)
         self.sign_ins = asyncio.Semaphore(SIGN_INS_AT_ONCE)
         self.sign_ins_waiting = 0  # beyond SIGN_INS_WAITING a sign-in is told at once to try later, not queued
+        self.sign_ins_from: dict[str, int] = {}  # in hand per address (the event loop only: no lock needed)
 
     def parts(self) -> tuple[ShopStore, Accounts, Sessions]:
         if self._parts is None:
@@ -175,7 +177,7 @@ class AdminEndpoint:
                            [(b"allow", ", ".join(self.handlers).encode("ascii"))])
             return
         try:
-            store, accounts, sessions = self.panel.parts()
+            _, accounts, sessions = self.panel.parts()
             body: Any = None
             if _from_another_site(scope):  # GET too: the runner's CORS lets any site read with the cookie (the review)
                 raise _Answer(403, "forbidden", "This page may not do that.")
@@ -195,15 +197,19 @@ class AdminEndpoint:
             if self.signed_in:
                 status, data, extra = await asyncio.to_thread(self._run, handler, request, accounts, sessions)
             else:
-                panel = self.panel
-                if panel.sign_ins_waiting >= SIGN_INS_WAITING:
+                panel, who = self.panel, _client(scope)
+                if panel.sign_ins_waiting >= SIGN_INS_WAITING or panel.sign_ins_from.get(who, 0) >= SIGN_INS_PER_ADDRESS:
                     raise _Answer(429, "busy", "Too many sign-ins just now: try again in a minute.")
                 panel.sign_ins_waiting += 1
+                panel.sign_ins_from[who] = panel.sign_ins_from.get(who, 0) + 1
                 try:
                     async with panel.sign_ins:
                         status, data, extra = await asyncio.to_thread(self._run, handler, request, accounts, sessions)
                 finally:
                     panel.sign_ins_waiting -= 1
+                    panel.sign_ins_from[who] -= 1
+                    if not panel.sign_ins_from[who]:
+                        del panel.sign_ins_from[who]
         except _Answer as answer:
             await _json(send, answer.status, {"error": answer.error, "message": answer.message})
             return

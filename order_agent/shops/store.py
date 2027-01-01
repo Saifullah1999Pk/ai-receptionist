@@ -151,7 +151,8 @@ class ShopStore:
         self.standard_policies = Path(standard_policies)
         self.clock = clock
         # Requests run in threads: every change to the shops folder (menus, history, new shops, owners) holds this,
-        # so two saves from one version cannot both win (the re-review). One web app process.
+        # so two saves from one version cannot both win (the re-review). One web app process. A save may hold it
+        # through _replace's short retry waits; only signed-in users can cause that, and they wait their turn.
         self.lock = threading.RLock()
 
     # --- finding shops

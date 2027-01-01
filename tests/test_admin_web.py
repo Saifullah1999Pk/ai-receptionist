@@ -264,7 +264,7 @@ def test_a_flood_of_sign_ins_is_answered_at_once_not_queued(tmp_path, monkeypatc
 
     from order_agent.shops.accounts import Accounts
 
-    client, panel = _app(tmp_path)
+    client, _ = _app(tmp_path)
     real_check = Accounts.check
 
     def slow_check(self, *args, **kwargs):
@@ -284,3 +284,34 @@ def test_a_flood_of_sign_ins_is_answered_at_once_not_queued(tmp_path, monkeypatc
     codes = asyncio.run(flood())
     assert codes.count(429) >= 8, codes  # two run, ten wait, the rest are told at once
     assert set(codes) <= {401, 429}, codes
+
+
+def test_one_address_flooding_sign_ins_does_not_turn_the_admin_away(tmp_path, monkeypatch):
+    import asyncio
+    import time
+
+    import httpx
+
+    from order_agent.shops.accounts import Accounts
+
+    client, _ = _app(tmp_path)
+    real_check = Accounts.check
+
+    def slow_check(self, *args, **kwargs):
+        time.sleep(0.2)
+        return real_check(self, *args, **kwargs)
+
+    monkeypatch.setattr(Accounts, "check", slow_check)
+
+    async def flood_and_admin() -> tuple[list[int], int]:
+        transport = httpx.ASGITransport(app=client.app, client=("127.0.0.1", 50000))  # behind our proxy
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http:
+            flood = [http.post("/api/admin/login", json={"user": f"nobody{i}", "password": "whatever-it-is"},
+                               headers={"x-forwarded-for": "198.51.100.7"}) for i in range(20)]
+            admin = http.post("/api/admin/login", json=ADMIN, headers={"x-forwarded-for": "203.0.113.9"})
+            *answers, mine = await asyncio.gather(*flood, admin)
+        return [a.status_code for a in answers], mine.status_code
+
+    flood, admin = asyncio.run(flood_and_admin())
+    assert admin == 200, (admin, flood)
+    assert flood.count(429) >= 15, flood  # two at a time from one address

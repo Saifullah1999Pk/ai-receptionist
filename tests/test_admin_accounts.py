@@ -1,7 +1,6 @@
 """Spec 021: sign-ins. Passwords only as scrypt hashes, one-time passwords for new owners, a pause after five misses
 (FR-004, FR-005; data-model.md Owner, Lockout)."""
 
-import re
 from pathlib import Path
 
 import pytest
@@ -208,3 +207,37 @@ def test_the_stamp_key_must_be_given(tmp_path):
     store = ShopStore(tmp_path / "shops", ROOT / "verticals", ROOT / "standard" / "policies.yaml")
     with pytest.raises(TypeError):
         Accounts(store, ADMIN[0], ADMIN[1])  # a random key would end every session at each restart
+
+
+def test_an_owners_file_in_use_for_a_moment_is_retried(tmp_path, monkeypatch):
+    import order_agent.shops.store as store_module
+
+    accounts = _accounts(tmp_path)
+    real_replace = store_module.os.replace
+    tries = []
+
+    def busy_once(src, dst):
+        tries.append(dst)
+        if len(tries) == 1:
+            raise PermissionError("a sign-in is reading it")  # as on Windows
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(store_module.os, "replace", busy_once)
+    monkeypatch.setattr(store_module, "REPLACE_WAIT_SECS", 0)
+    assert accounts.add_owner("corner_cafe", "sara.k")
+    assert accounts.owners("corner_cafe") == ["sara.k"]
+
+
+def test_an_owners_file_that_stays_in_use_is_a_plain_error(tmp_path, monkeypatch):
+    import order_agent.shops.store as store_module
+
+    accounts = _accounts(tmp_path)
+
+    def busy(src, dst):
+        raise PermissionError("a sign-in is reading it")
+
+    monkeypatch.setattr(store_module.os, "replace", busy)
+    monkeypatch.setattr(store_module, "REPLACE_WAIT_SECS", 0)
+    with pytest.raises(AccountError, match="try again"):
+        accounts.add_owner("corner_cafe", "sara.k")
+    assert not list((tmp_path / "shops" / "corner_cafe").glob(".access-*"))  # no temporary file left

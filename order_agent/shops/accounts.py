@@ -10,7 +10,6 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
-import os
 import re
 import secrets
 import threading
@@ -23,7 +22,7 @@ import yaml
 
 from loguru import logger
 
-from order_agent.shops.store import SHOP_ID, STAGING, ShopStore
+from order_agent.shops.store import SHOP_ID, STAGING, ShopStore, _replace
 
 USER = re.compile(r"^[A-Za-z0-9._-]+$")
 USER_LENGTH = (3, 40)
@@ -142,7 +141,11 @@ class Accounts:
         path = self._access_path(shop_id)
         temp = path.with_name(f".access-{secrets.token_hex(4)}.yaml")
         temp.write_text(yaml.safe_dump({"owners": owners}, sort_keys=False), encoding="utf-8")
-        os.replace(temp, path)
+        try:
+            _replace(temp, path)  # retried: on Windows a sign-in reading the file blocks it for a moment
+        except OSError:
+            temp.unlink(missing_ok=True)
+            raise AccountError("The sign-ins could not be saved just now; try again.") from None
 
     def _all_owners(self) -> dict[str, tuple[str, dict[str, str]]]:
         """Every owner by lowercased user name: (shop, record). Reads only the access files, each on its own: one
