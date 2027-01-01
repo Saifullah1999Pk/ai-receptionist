@@ -11,7 +11,9 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+from order_agent.model.package import explain
 
 MAX_SITES = 20
 SITES_FILE = "sites.yaml"
@@ -64,3 +66,12 @@ class Sites(BaseModel):
         if len(found) > MAX_SITES:
             raise ValueError(f"at most {MAX_SITES} websites")
         return tuple(found)
+
+
+def check_sites(data: object) -> list[str]:
+    """A list of websites as given (a shops folder's ``sites.yaml``, or the admin's list), made plain; ValueError with
+    a plain reason when it is not one."""
+    try:
+        return list(Sites.model_validate(data).allowed_sites)
+    except ValidationError as exc:
+        raise ValueError(explain(exc)) from None

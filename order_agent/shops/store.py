@@ -26,10 +26,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 
-from pydantic import ValidationError
-
-from order_agent.model.package import explain
-from order_agent.model.sites import SITES_FILE, Sites
+from order_agent.model.sites import SITES_FILE, check_sites
 from order_agent.model.vertical import VerticalError, list_verticals, load_vertical
 
 SHOP_ID = re.compile(r"^[a-z0-9_]+$")  # as vertical.py: lowercase letters, digits and "_"
@@ -239,9 +236,9 @@ class ShopStore:
         if not (folder / SITES_FILE).is_file():
             return []
         try:
-            return list(Sites.model_validate(_load(folder / SITES_FILE)).allowed_sites)
-        except ValidationError as exc:
-            raise StoreError(f"{SITES_FILE}: {explain(exc)}") from None
+            return check_sites(_load(folder / SITES_FILE))
+        except ValueError as exc:
+            raise StoreError(f"{SITES_FILE}: {exc}") from None
 
     def save_sites(self, shop_id: str, sites: Any, *, admin: bool) -> list[str]:
         """Spec 024 FR-006: the websites that may start the shop's calls, set by the admin; the list as saved
@@ -255,9 +252,9 @@ class ShopStore:
             if not isinstance(sites, list):
                 raise StoreError("Send the websites as a list.")
             try:
-                checked = list(Sites(allowed_sites=sites).allowed_sites)
-            except ValidationError as exc:
-                raise StoreError(explain(exc)) from None
+                checked = check_sites({"allowed_sites": sites})
+            except ValueError as exc:
+                raise StoreError(str(exc)) from None
             staged = self._staging()
             try:
                 (staged / SITES_FILE).write_bytes(_dump({"allowed_sites": checked}))
