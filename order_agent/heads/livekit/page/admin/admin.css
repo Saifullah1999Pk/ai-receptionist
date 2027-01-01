@@ -1,1 +1,32 @@
-/* placeholder */
+/* The admin panel (spec 021). Plain and readable; the same colours as the demo shop page. */
+body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #1d1d1f; background: #f7f5f2; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 14px 28px; background: #b03a2e;
+         color: #fff; }
+header h1 { margin: 0; font-size: 20px; }
+.who { margin: 0; font-size: 14px; }
+.who button { margin-left: 10px; }
+main { max-width: 1000px; margin: 0 auto; padding: 20px 28px 80px; }
+h2 { margin: 18px 0 8px; font-size: 18px; }
+h3 { margin: 14px 0 6px; font-size: 16px; }
+.card { background: #fff; border-radius: 10px; padding: 16px 18px; margin: 14px 0; box-shadow: 0 1px 6px rgba(0,0,0,.07); }
+label { display: block; margin: 8px 0; font-size: 14px; }
+label span { display: block; color: #5c5046; margin-bottom: 2px; }
+input, select { font: inherit; padding: 5px 8px; border: 1px solid #cdbfb0; border-radius: 6px; box-sizing: border-box; }
+input[type=text], input[type=password], input[type=number] { width: 100%; }
+input[type=checkbox] { width: auto; }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+button { font: inherit; border: 1px solid #b03a2e; background: #fff; color: #b03a2e; border-radius: 6px; padding: 4px 12px;
+         cursor: pointer; }
+button.primary { background: #b03a2e; color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #eee4d8; vertical-align: top; }
+th { color: #5c5046; font-weight: 600; }
+.shops li { margin: 6px 0; }
+.shops .error { color: #a1260d; font-size: 13px; }
+.message { min-height: 1.4em; font-size: 14px; }
+.message.ok { color: #1a7f37; }
+.message.bad { color: #a1260d; }
+.hint { color: #6b5d4f; font-size: 13px; }
+.secret { font-family: ui-monospace, monospace; background: #fff7d6; padding: 4px 8px; border-radius: 4px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
