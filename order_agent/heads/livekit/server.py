@@ -37,6 +37,7 @@ from order_agent.controller.session import CallSession
 from order_agent.heads.livekit.call_recorder import warm_up_for_recording
 from order_agent.heads.livekit.callbacks import WebAppCallbacks
 from order_agent.heads.livekit.cart import connector_view
+from order_agent.heads.livekit.desk import desk_view, setup_note
 from order_agent.heads.livekit.live_session import MODELS_KEY, start_live_session
 from order_agent.heads.livekit.phone.dialer import Dialer
 from order_agent.heads.livekit.phone.line import PHONE_IN
@@ -175,6 +176,7 @@ class CallServer:
         self.settings = settings
         self.registry = registry or JobRegistry()
         self.registry.check()  # a broken shop package stops the agent here, with its message (spec 015 FR-009)
+        logger.info(setup_note(settings))  # spec 023: what the front desk's calendar and WhatsApp are
         self.callbacks = callbacks or WebAppCallbacks.from_settings(settings)
         self._start_session = start_session
         self._open_line = open_line
@@ -267,7 +269,9 @@ class CallServer:
             await self._phone_call(ctx, call_id, request, phone_id, calls, phone_call)
             return
         try:
-            call = self._new_call(request, connector_view(request.job_id, ctx.room, call_id))
+            view = connector_view(request.job_id, ctx.room, call_id) or desk_view(self.settings, request.job_id,
+                                                                                  request.choice_id)
+            call = self._new_call(request, view)
         except Exception:
             logger.exception("Call not started: the job could not be built")
             ctx.shutdown(reason="bad call request")

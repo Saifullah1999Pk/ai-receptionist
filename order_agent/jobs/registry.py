@@ -346,18 +346,21 @@ class _FrontDesk:
             raise ValueError("the front desk takes no fields")
         return CallRequest(job_id=FRONT_DESK, choice_id=self.business(choice_id).id, fields={})
 
-    def _job(self, business: Business, connectors: DeskConnectors | None, now: datetime) -> FrontDeskJob:
-        if connectors is None:
-            calendar = self._calendars.setdefault(business.id, MemoryCalendar())
-            connectors = DeskConnectors(calendar, NoMessenger(), None)
+    def _job(self, business: Business, view: Mapping[str, Any] | None, now: datetime) -> FrontDeskJob:
+        view = view or {}
+        connectors = view.get("connectors")
+        if connectors is None:  # the head gave some or none: stand-ins for the rest
+            calendar = view.get("calendar") or self._calendars.setdefault(business.id, MemoryCalendar())
+            connectors = DeskConnectors(calendar, view.get("messenger") or NoMessenger(), view.get("staff_number"))
         return FrontDeskJob(business, connectors) if self.clock is None else FrontDeskJob(business, connectors,
                                                                                           clock=self.clock)
 
     def create(self, request: CallRequest, now: datetime, settings_view: Mapping[str, Any] | None = None) -> Job:
-        """In the settings view: ``connectors``, the head's calendar and WhatsApp for this business (DeskConnectors).
-        Without it, a calendar kept in memory for the server's life, and messages answered "not set up". The job
-        keeps its own clock: the business's hours are in its own time zone."""
-        return self._job(self.business(request.choice_id), (settings_view or {}).get("connectors"), now)
+        """In the settings view: ``connectors`` (all of them, a DeskConnectors), or any of ``calendar``, ``messenger``
+        and ``staff_number``. What the head does not give: a calendar kept in memory for the server's life, messages
+        answered "not set up", nobody to pass questions to. The job keeps its own clock: the business's hours are in its
+        own time zone."""
+        return self._job(self.business(request.choice_id), settings_view, now)
 
 
 # --- the registry

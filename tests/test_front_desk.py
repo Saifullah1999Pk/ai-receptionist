@@ -273,3 +273,14 @@ def test_a_dentist_from_files_alone_answers_and_books():
     assert job.spoken_text("You're booked.") == "You're booked."  # true now
     report = job.build_report("booked", "", [], NOW, NOW)
     assert report.parts["appointments"]["changes"][0]["kind"] == "new"
+
+
+def test_a_head_may_give_only_some_connectors():
+    registry = JobRegistry(verticals_dir=Path("verticals"))
+    request = registry.parse_request({"job_id": FRONT_DESK, "choice_id": "demo_clinic"})
+    messenger = MemoryMessenger()
+    job = registry.create(request, NOW, {"messenger": messenger, "staff_number": "+923330000000"})
+    appointments, staff = job.capabilities[1], job.capabilities[2]
+    assert appointments.messenger is messenger and staff.staff_number == "+923330000000"
+    assert isinstance(appointments.calendar, MemoryCalendar)
+    assert registry.create(request, NOW, {}).capabilities[1].calendar is appointments.calendar

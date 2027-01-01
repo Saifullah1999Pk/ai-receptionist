@@ -303,6 +303,24 @@ async def test_a_talk_to_order_call_gets_the_pages_cart(tmp_path):
     assert isinstance(connector, RpcCart) and connector.caller == "caller-c-1" and connector._room is ctx.room
 
 
+async def test_a_front_desk_call_gets_the_connectors_its_settings_allow(tmp_path):
+    """Spec 023 T012: WhatsApp from the settings; the calendar, not set, is the registry's kept in memory."""
+    from order_agent.heads.livekit.desk import WhatsAppMessenger
+    from order_agent.jobs.capabilities.connectors import MemoryCalendar
+    from order_agent.jobs.front_desk.job import FrontDeskJob
+
+    rig = Rig(tmp_path)
+    rig.server.settings = rig.settings.model_copy(update={"whatsapp_token": "t", "whatsapp_phone_id": "1",
+                                                         "staff_whatsapp": "+923330000000"})
+    ctx = FakeCtx(json.dumps({"call_id": "c-1", "job_id": "front_desk", "choice_id": "demo_clinic", "fields": {}}))
+    await rig.server.entrypoint(ctx)
+    (_, call, _) = rig.started[0]
+    assert isinstance(call.job, FrontDeskJob)
+    appointments = call.job.capabilities[1]
+    assert isinstance(appointments.messenger, WhatsAppMessenger) and isinstance(appointments.calendar, MemoryCalendar)
+    assert call.job.capabilities[2].staff_number == "+923330000000"
+
+
 def test_a_broken_shop_package_stops_the_agent_from_starting(tmp_path):
     """Spec 015 FR-009, FR-013, FR-016: checked when the agent starts, not only when a call comes."""
     import shutil

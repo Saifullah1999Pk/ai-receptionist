@@ -9,6 +9,8 @@ from typing import Literal
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 
+from order_agent.model.phone_numbers import whatsapp_number
+
 GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 
 
@@ -70,6 +72,15 @@ class Settings(BaseModel):
     line_user: str | None = None
     line_password: str | None = Field(default=None, repr=False)
 
+    # The front desk (spec 023, contracts/settings.md): each business's Google Calendar, reached with a service
+    # account's key (a file outside the repo), and WhatsApp through the Cloud API. Without them: a calendar kept in
+    # memory, and messages answered "not set up".
+    google_key_file: Path | None = None
+    calendars: dict[str, str] = Field(default_factory=dict)  # business id: calendar id
+    whatsapp_token: str | None = Field(default=None, repr=False)
+    whatsapp_phone_id: str | None = None
+    staff_whatsapp: str | None = None  # +923...: the staff's number, where questions are passed
+
     @property
     def livekit_configured(self) -> bool:
         """True when the LiveKit URL, key and secret are all set (else the LiveKit head answers 503)."""
@@ -90,6 +101,23 @@ def _names(text: str | None) -> tuple[str, ...] | None:
     if text.strip().lower() == "none":
         return ()
     return tuple(name.strip() for name in text.split(",") if name.strip())
+
+
+def _pairs(text: str | None) -> dict[str, str] | None:
+    """``a=b, c=d`` as a dict; nothing for the default."""
+    if not text:
+        return None
+    pairs = (part.split("=", 1) for part in text.split(",") if "=" in part)
+    return {key.strip(): value.strip() for key, value in pairs if key.strip() and value.strip()}
+
+
+def _staff_number(text: str | None) -> str | None:
+    if not text:
+        return None
+    number = whatsapp_number(text)
+    if number is None:
+        raise ValueError("ORDER_AGENT_STAFF_WHATSAPP is not a Pakistani mobile number")
+    return number
 
 
 def load_settings() -> Settings:
@@ -133,6 +161,11 @@ def load_settings() -> Settings:
         "line_name": os.getenv("ORDER_AGENT_LINE_NAME"),
         "line_user": os.getenv("ORDER_AGENT_LINE_USER"),
         "line_password": os.getenv("ORDER_AGENT_LINE_PASSWORD"),
+        "google_key_file": os.getenv("ORDER_AGENT_GOOGLE_KEY_FILE"),
+        "calendars": _pairs(os.getenv("ORDER_AGENT_CALENDARS")),
+        "whatsapp_token": os.getenv("ORDER_AGENT_WHATSAPP_TOKEN"),
+        "whatsapp_phone_id": os.getenv("ORDER_AGENT_WHATSAPP_PHONE_ID"),
+        "staff_whatsapp": _staff_number(os.getenv("ORDER_AGENT_STAFF_WHATSAPP")),
     }
     return Settings(**{k: v for k, v in values.items() if v or (k == "more_models" and v == ())})
 
