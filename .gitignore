@@ -16,3 +16,5 @@ phones.yaml
 
 # voiceregress: the call store (imported calls); approved tests live in voice-tests/
 .voiceregress/
+# Shops the admin panel edits (spec 021): real businesses' menus and sign-ins, never in the repository
+shops/
