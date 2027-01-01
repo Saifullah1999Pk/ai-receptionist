@@ -142,14 +142,22 @@ async def test_the_preflight_is_refused_for_a_site_on_no_list(tmp_path):
     assert response.status == 403 and "access-control-allow-origin" not in response.headers
 
 
-async def test_a_deeply_nested_body_is_refused_not_a_crash(tmp_path):
+async def test_a_deeply_nested_body_is_refused_not_a_crash(tmp_path, monkeypatch):
+    """How deep the JSON reader may go depends on the platform (Linux reads 5000 levels where Windows stops), so the
+    reader is made to give up here as it does on a body too deep for it."""
+    import order_agent.heads.livekit.web as web
+
+    def too_deep(*_args, **_kwargs):
+        raise RecursionError("maximum recursion depth exceeded while decoding a JSON array")
+
+    monkeypatch.setattr(web.json, "loads", too_deep)
     rig = Rig(tmp_path)
-    body = '{"job_id": "talk_to_order", "choice_id": "my_pizza", "x": ' + "[" * 5000 + "]" * 5000 + "}"
+    body = b'{"job_id": "talk_to_order", "choice_id": "my_pizza", "x": [[[]]]}'
     for origin in (LISTED, OTHER):
-        response = await asgi(rig.api, "POST", "/api/livekit/join", body.encode(), {"content-type": "application/json",
+        response = await asgi(rig.api, "POST", "/api/livekit/join", body, {"content-type": "application/json",
                               "origin": origin, "host": "our.server.pk"})
         assert response.status == 403, origin
-    own = await asgi(rig.api, "POST", "/api/livekit/join", body.encode(), {"content-type": "application/json"})
+    own = await asgi(rig.api, "POST", "/api/livekit/join", body, {"content-type": "application/json"})
     assert own.status == 400
 
 
