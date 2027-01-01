@@ -47,7 +47,7 @@ Ollama. Paths are from the repository root.
 
 ## Phase 5: User Story 3 - Safety (P1)
 
-- [ ] T009 [US3] `tests/test_care_safety.py` (RED): the emergency line in front of the next sentence (research R5),
+- [x] T009 [US3] `tests/test_care_safety.py` (RED): the emergency line in front of the next sentence (research R5),
   doses dropped, a question passed to staff and "will call back" only after `sent`, the clinic's phone number when it
   was not; then `order_agent/jobs/capabilities/care_safety.py` and `staff_handover.py`, and `reply_prefix` /
   `check_sentence` in the job's `spoken_text` (GREEN).

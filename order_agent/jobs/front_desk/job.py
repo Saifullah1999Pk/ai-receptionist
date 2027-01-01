@@ -242,6 +242,8 @@ class FrontDeskJob(Job):
         """ "One moment.", once a caller turn, when it starts with a tool that waits on the calendar or WhatsApp."""
         if call_over or not self._turn_open or END_CALL in tools or not self._slow & set(tools):
             return None
+        if any(f() for f in self._optional("prefix_pending")):  # the emergency line is said first, not after a filler
+            return None
         self._turn_open, self._strip_next = False, True
         return ACK_WORD
 
