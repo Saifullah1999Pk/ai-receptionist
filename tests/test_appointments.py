@@ -671,3 +671,34 @@ def test_after_a_move_or_a_confirmation_the_caller_is_booked():
                                       "If you want anything else, just ask, you're all set."])
 def test_reserved_and_a_far_condition_are_still_claims(sentence):
     assert Desk().cap.check_sentence(sentence) is not None
+
+
+# --- the fourth re-review of 2027-01-02
+
+
+@pytest.mark.parametrize("sentence", [
+    "I'm sorry, 11:00 was just booked by someone else.", "Sorry, someone else just booked that time.",
+    "That slot got booked while we were talking.", "Dr Khan is booked until 12:00, but 12:20 is free.",
+    "10:00 and 10:20 are booked, but 10:40 is free.", "Dr Khan's Tuesday morning is booked, but the afternoon is free.",
+    "Dr Sara Malik is scheduled on Tuesdays and Thursdays from five to nine.",
+    "Dr Khan is scheduled to work Monday to Thursday.", "Let's get you all set up with an appointment.",
+    "Tuesday mornings are reserved for check-ups.",
+])
+def test_true_sentences_the_fourth_re_review_found_are_said(sentence):
+    assert Desk().cap.check_sentence(sentence) is None
+
+
+@pytest.mark.parametrize("sentence", [
+    "Your appointment is set for Tuesday at 11:00.", "I've put you down for Tuesday at 11:00.",
+    "I've got you in with Dr Khan at 11:00.", "You're in for Tuesday at 11:00.", "I've pencilled you in for Tuesday.",
+    "That's all sorted for Tuesday at 11:00.", "Your appointment is scheduled for Tuesday.",
+    "I've reserved 11:00 for you.", "If that's all, you're booked for Tuesday at 11:00.",
+    "When you come on Tuesday, you're booked with Dr Khan.", "You are booked for Tuesday.",
+])
+def test_other_ways_of_saying_booked_are_claims(sentence):
+    assert Desk().cap.check_sentence(sentence) is not None
+
+
+def test_the_agent_is_told_to_say_taken_not_booked():
+    text = Desk().cap.instructions()
+    assert '"taken"' in text and '"booked"' in text

@@ -32,10 +32,12 @@ _DELIMITER = re.compile(rf"[,;!?]|(?<!\d):(?!\d)|(?<!\d){_TITLE}\.(?!\d)|\s[-\u2
 _ABBREVIATION = re.compile(r"\b([a-z])\.([a-z])\.", re.I)  # "a.m.", "p.m.", "e.g.": no full stops in them
 _NEGATION = re.compile(r"n't\b|\b(?:not|no|nothing|never|cannot|unable)\b", re.I)
 _NOTHING_AFTER = re.compile(r"^\s*(?:nothing|not\s+yet|no\s+one|yet)\b", re.I)
-_MODAL = re.compile(r"\b(?:will|'ll|would|'d|can|could|shall|should|may|might|going\s+to|want|need)\b", re.I)
+_MODAL = re.compile(r"\b(?:will|'ll|would|'d|can|could|shall|should|may|might|going\s+to|want|need|let\s+me|let'?s)\b",
+                    re.I)
 # A condition about what the caller or the agent does: "once it's booked", "if you say yes", "after I book it"
 _OWN_CONDITION = re.compile(r"\b(?:if|once|when|after|as\s+soon\s+as|until|before)\s+(?:i\b|i'm|i've|i'll|we\b|we've|"
-                            r"it'?s\b|it\s+is|it\s+has|that'?s\b|you\b|your\b)", re.I)
+                            r"it'?s\b|it\s+is|it\s+has|your\b|you\s+(?:say|confirm|agree|like|want|choose|pick|"
+                            r"tell|give|need|'d\s+like))", re.I)
 # For a promise, fewer: a time ("before it's too late", "when it's quiet") does not excuse one
 _PROMISE_CONDITION = re.compile(r"\b(?:if|once|after|as\s+soon\s+as)\s+(?:i\b|i'm|i've|i'll|we\b|we've|it'?s\b|"
                                 r"it\s+is|it\s+has|you\s+(?:say|confirm|agree|like|want|choose|pick))", re.I)
@@ -43,11 +45,15 @@ _OFFER = re.compile(r"\b(?:i\s+can|i\s+could|i'll|i\s+will|i'd|i\s+would|shall\s
                     r"want\s+me\s+to|if\s+you\s+like|if\s+you\s+want|happy\s+to)\b", re.I)
 _OPENER = re.compile(r"^\s*(?:(?:i'?m|i\s+am)\s+(?:afraid|sorry)|sorry|unfortunately|apologies)\b[\s,]*", re.I)
 # The time is taken: "we're fully booked", "it's already booked", "booked up", "been booked by someone"
-_TAKEN = re.compile(r"\b(?:already|fully|completely)\s+booked\b|\bbooked\s+(?:up|out|solid)\b|\bbeen\s+booked\s+by\b",
-                    re.I)
+_TAKEN = re.compile(r"\b(?:already|fully|completely)\s+booked\b|\bbooked\s+(?:up|out|solid|by|until|till|from)\b|"
+                    r"\bbeen\s+booked\s+by\b|\bsomeone\s+else\b|\bgot\s+booked\b|\bwas\s+just\s+booked\b", re.I)
+# Taken too, unless the clause is about the caller: "Tuesday is all booked", "10:00 and 10:20 are booked, but 10:40 is
+# free" (the sentence says what is free: the fourth re-review)
 _ALL_BOOKED = re.compile(r"\ball\s+booked\b", re.I)
+_AVAILABILITY = re.compile(r"\b(?:free|available|open)\b", re.I)
 _THE_CALLER = re.compile(r"\b(?:you'?re|you\s+are|you'?ve\s+been|you\s+have\s+been|i'?ve|i\s+have|we'?ve\s+got\s+you)\b",
                          re.I)
+_ABOUT_CALLER = re.compile(r"\b(?:you'?re|you\s+are|you|your|i'?ve|i\s+have|we'?ve|it'?s|it\s+is|that'?s)\b", re.I)
 _CALLER_DID = re.compile(r"\b(?:you'?ve|you\s+have)\s*$", re.I)  # "you've confirmed", "you've changed"
 
 
@@ -77,9 +83,11 @@ def _plain(sentence: str) -> str:
 
 
 def states(sentence: str, verb: re.Pattern[str], near: re.Pattern[str] | None = None,
-           unless: re.Pattern[str] | None = None) -> bool:
+           unless: re.Pattern[str] | None = None, about_caller: bool = False) -> bool:
     """Whether the sentence says, as done, what ``verb`` matches ("booked", "cancelled"); with ``near``, only in a
-    clause that also names it ("sent" and "WhatsApp"); not in a clause that ``unless`` matches."""
+    clause that also names it ("sent" and "WhatsApp"); not in a clause that ``unless`` matches; with ``about_caller``,
+    only when the clause is about the caller or the booking ("your appointment is scheduled", "reserved for you"; not
+    "the gynaecologist is scheduled on Tuesdays")."""
     sentence = _plain(sentence)
     for match in verb.finditer(sentence):
         place = _place(sentence, match.start(), match.end())
@@ -92,10 +100,12 @@ def states(sentence: str, verb: re.Pattern[str], near: re.Pattern[str] | None = 
             continue
         if _OWN_CONDITION.search(place.near_before) or _CALLER_DID.search(before):
             continue
+        if about_caller and not _ABOUT_CALLER.search(place.clause):
+            continue
         if _TAKEN.search(place.clause):
             continue  # "we're fully booked", "it's already booked": the time is taken
-        if _ALL_BOOKED.search(place.clause) and not _THE_CALLER.search(before):
-            continue  # "Tuesday is all booked", "we're all booked up"; not "you're all booked"
+        if (_ALL_BOOKED.search(place.clause) or _AVAILABILITY.search(sentence)) and not _THE_CALLER.search(before):
+            continue  # "Tuesday is all booked", "10:00 is booked, but 10:40 is free"; not "you're all booked"
         return True
     return False
 

@@ -63,6 +63,8 @@ the number is refused, read back what you heard digit by digit and ask again.
 full read-back. If they change anything, prepare it again, call read_back again and ask again.
 - Never say it is booked, moved, cancelled or confirmed until save or confirm_booking says so, and never say a \
 WhatsApp message was sent unless save says it was. If save says it could not confirm, tell the caller exactly that.
+- Before that, say a time is "taken" or "not free", never "booked", "set" or "sorted": such a sentence is not \
+spoken.
 - For an appointment made before, ask for the WhatsApp number it was booked with and its date, and call \
 find_booking. Use the booking id it gives with prepare_move, prepare_cancel or confirm_booking. Read out only what \
 find_booking gives.
@@ -100,11 +102,15 @@ def _specs(word: str) -> tuple[ToolSpec, ...]:
 # --- what may be said (SC-005; claims.py judges each clause)
 
 _DONE = {
-    "booked": re.compile(r"\b(?:booked|scheduled|reserved|all\s+set)\b", re.I),
+    # the ways a receptionist says it (the fourth re-review): "set for", "put you down", "got you in", "sorted"
+    "booked": re.compile(r"\b(?:booked|all\s+set(?!\s+up)|(?:is|are)\s+set\s+for|put\s+you\s+down|got\s+you\s+(?:in|down)|"
+                        r"pencil+ed\s+you\s+in|you'?re\s+in\s+for|(?:all\s+)?sorted)\b", re.I),
     "moved": re.compile(r"\b(?:moved|rescheduled|changed)\b", re.I),
     "cancelled": re.compile(r"\bcancell?ed\b", re.I),
     "confirmed": re.compile(r"\bconfirmed\b(?!\s+(?:that|whether|if)\b)", re.I),  # "I've confirmed that 11:00 is free"
 }
+# "scheduled" and "reserved" are a booking only about the caller ("a provider is scheduled on Tuesdays" is not)
+_BOOKED_IF_CALLER = re.compile(r"\b(?:scheduled|reserved)\b", re.I)
 # The caller's WhatsApp message; a message to the staff is staff_handover's (the re-review of 2027-01-02)
 _SENT = re.compile(r"\b(?:sent|messaged|texted|on\s+its\s+way)\b", re.I)
 # the caller as the one who gets it: "sent you", "to you", "your WhatsApp"; not "for you" (the third re-review)
@@ -614,6 +620,8 @@ class AppointmentsCapability:
         for claim, verb in _DONE.items():
             if claim not in self._claims_true and states(sentence, verb):
                 return f"says {claim} before the calendar said so"
+        if "booked" not in self._claims_true and states(sentence, _BOOKED_IF_CALLER, about_caller=True):
+            return "says booked before the calendar said so"
         if not self._message_sent() and (states(sentence, _SENT, near=_MESSAGE, unless=_TO_STAFF)
                                          or promises(sentence, _WILL_GET, unless=_TO_STAFF)):
             return "says a WhatsApp message was sent before WhatsApp accepted it"

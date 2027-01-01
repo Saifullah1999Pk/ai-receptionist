@@ -186,3 +186,19 @@ is a booking word. A time ("before it's too late") no longer excuses a call-back
 Accepted (E): the staff guard does not catch "will contact you", "will be in touch" or "I've let the staff know".
 Catching them would also block the true sentence after the appointments capability's own note to the staff (a save
 the calendar did not answer), which the staff capability cannot see; a shared record of staff notes is the follow-up.
+
+### The fourth re-review (2027-01-02)
+
+A, B, C, D and F fixed. Its two Important findings were more wordings of the same two kinds, so the guard was met from
+both sides. The agent is told, before `save` says so, to say a time is "taken" or "not free", never "booked", "set"
+or "sorted". The checker takes the receptionist phrasings as claims ("set for", "put you down", "got you in",
+"pencilled in", "you're in for", "sorted"; "scheduled" and "reserved" only about the caller). It reads these as taken
+times: "booked until/by/from", "someone else", "got booked", "was just booked", and "booked" in a sentence that says
+what is free ("10:00 and 10:20 are booked, but 10:40 is free") unless about the caller. "Let me"/"let's" is not a
+claim ("Let's get you all set up"). Conditions about "you" need a verb ("if you say yes"; "when you come on Tuesday,
+you're booked" is a claim).
+
+After this round, probes 3, 5, 6 and 7 of the review (about 150 sentences) give the expected result on every line,
+except the accepted E lines and one true sentence dropped on the safe side ("Once it's booked, and you've said yes,
+you'll get a WhatsApp.": the condition is two clauses back). A dropped sentence is not silence on the line: when a
+turn says nothing, the session asks the agent to answer again (the job's nudge).
