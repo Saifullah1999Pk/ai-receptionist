@@ -13,13 +13,13 @@ Each task: write the tests, see them fail, write the code, see everything pass, 
 
 ## Phase 2: User Stories 1 and 2 - listed sites start calls, others are refused (P1)
 
-- [ ] T003 [US1] [US2] `tests/test_widget_other_sites.py` (RED): the cross-site join (allowed and readable for a
+- [x] T003 [US1] [US2] `tests/test_widget_other_sites.py` (RED): the cross-site join (allowed and readable for a
   listed origin and its shop; refused for an unlisted origin, another shop, another job, a phone call); the preflight;
   our own pages unchanged; `widget.js` and the client module public; then `order_agent/heads/livekit/web.py` (GREEN).
 
 ## Phase 3: User Story 4 - limits on starting calls (P2)
 
-- [ ] T004 [US4] `tests/test_widget_other_sites.py` (RED): 5 starts then 429 with the message; another address free;
+- [x] T004 [US4] `tests/test_widget_other_sites.py` (RED): 5 starts then 429 with the message; another address free;
   the window passing; refused and busy starts not counted; the caller's address behind the proxy; the setting; then
   `CallStarts` in `web.py`, `client_address` shared with `admin.py`, `config.py` (GREEN).
 

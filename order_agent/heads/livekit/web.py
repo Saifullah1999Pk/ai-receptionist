@@ -30,6 +30,7 @@ import asyncio
 import contextlib
 import hmac
 import json
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
@@ -40,7 +41,7 @@ from typing import Any, Literal
 from livekit import api
 from loguru import logger
 
-from order_agent.heads.livekit.admin import AdminPanel, register_admin
+from order_agent.heads.livekit.admin import AdminPanel, client_address, register_admin
 from order_agent.config import Settings, load_settings
 from order_agent.heads.livekit.phone.phones import PhonesError, SavedPhone, find_phone, load_phones
 from order_agent.heads.livekit.phone.records import HANDED_OVER, PhoneRecord, PhoneRecords
@@ -49,6 +50,7 @@ from order_agent.heads.livekit.phone.rooms import delete_room, incoming_call_id,
 from order_agent.heads.shared.call_request import karachi_now
 from order_agent.heads.shared.call_slot import BUSY_TEXT, CALL_SLOT, CallSlot, read_body
 from order_agent.jobs.registry import HELP_LINE, RESTAURANT_ORDER, TALK_TO_ORDER, CallRequest, JobRegistry
+from order_agent.model.sites import canonical_origin
 
 TOKEN_TTL = timedelta(seconds=60)
 ROOM_EMPTY_TIMEOUT_SECS = 30
@@ -708,8 +710,9 @@ async def _respond(scope, send, status: int, content_type: str, body: bytes, cac
     await send({"type": "http.response.body", "body": b"" if scope.get("method") == "HEAD" else body})
 
 
-async def _respond_json(scope, send, status: int, data: Any, cache: bytes = b"no-store") -> None:
-    await _respond(scope, send, status, "application/json", json.dumps(data).encode("utf-8"), cache)
+async def _respond_json(scope, send, status: int, data: Any, cache: bytes = b"no-store",
+                        extra: list | None = None) -> None:
+    await _respond(scope, send, status, "application/json", json.dumps(data).encode("utf-8"), cache, extra)
 
 
 def _from_another_site(scope) -> bool:
@@ -723,21 +726,97 @@ async def _refuse_other_site(scope, send) -> None:
     await _respond_json(scope, send, 403, {"error": "forbidden", "message": "This page may not do that."})
 
 
-class _CallStart:
-    """The checks both ways of starting a call share, then ``start`` with the request's body."""
+TOO_MANY_TEXT = "Too many calls from here just now: please try again in a few minutes."
+CALL_START_WINDOW_SECS = 600.0
 
-    def __init__(self, calls: LiveKitCalls) -> None:
+
+class CallStarts:
+    """Spec 024 FR-008: the calls each address started in the last 10 minutes, in memory; at most the settings'
+    ``call_starts_per_10_min``. Only calls that started count; an address whose starts are all older is forgotten."""
+
+    def __init__(self, settings: Callable[[], Settings], clock: Callable[[], float] = time.monotonic) -> None:
+        self._settings = settings
+        self._clock = clock
+        self._starts: dict[str, list[float]] = {}
+
+    def _recent(self, address: str) -> list[float]:
+        since = self._clock() - CALL_START_WINDOW_SECS
+        recent = [t for t in self._starts.get(address, []) if t > since]
+        if recent:
+            self._starts[address] = recent
+        else:
+            self._starts.pop(address, None)
+        return recent
+
+    def allowed(self, address: str) -> bool:
+        return len(self._recent(address)) < self._settings().call_starts_per_10_min
+
+    def started(self, address: str) -> None:
+        for other in list(self._starts):  # forget the addresses whose starts are old (memory stays small)
+            self._recent(other)
+        self._starts.setdefault(address, []).append(self._clock())
+
+    def remembered(self) -> int:
+        return len(self._starts)
+
+
+def _cors(origin: bytes) -> list[tuple[bytes, bytes]]:
+    return [(b"access-control-allow-origin", origin), (b"vary", b"Origin")]
+
+
+class _CallStart:
+    """The checks both ways of starting a call share, then ``start`` with the request's body. ``other_sites``: a
+    listed website may start a talk-to-order call for its shop (spec 024 FR-002); any other cross-site start is
+    refused as before (FR-004)."""
+
+    other_sites = False
+
+    def __init__(self, calls: LiveKitCalls, starts: CallStarts | None = None) -> None:
         self.calls = calls
+        self.starts = starts or CallStarts(calls.settings)
 
     async def start(self, raw: bytes) -> JoinPass:
         raise NotImplementedError
 
-    async def __call__(self, scope, receive, send) -> None:
-        if scope.get("method") != "POST":
-            await _respond(scope, send, 405, "text/plain; charset=utf-8", b"Method not allowed",
-                           extra=[(b"allow", b"POST")])
+    def _listed(self, origin: bytes, raw: bytes) -> bool:
+        """A start from another website: a talk-to-order call for a shop whose list holds that website."""
+        try:
+            body = json.loads(raw)
+            if not isinstance(body, dict) or body.get("job_id") != TALK_TO_ORDER:
+                return False
+            shop_id = body.get("choice_id")
+            return isinstance(shop_id, str) and canonical_origin(origin.decode("latin-1")) in \
+                self.calls.registry.shop_sites(shop_id)
+        except (ValueError, OSError):  # not JSON, not an origin, or a shop that cannot be read
+            return False
+
+    async def _preflight(self, scope, send) -> None:
+        """The browser asks before a cross-site start (spec 024 FR-003): yes only for a site on some shop's list;
+        the start itself makes the full check."""
+        origin = _header(scope, b"origin")
+        try:
+            listed = origin is not None and self.calls.registry.any_shop_site(origin.decode("latin-1"))
+        except (ValueError, OSError):
+            listed = False
+        if not listed:
+            await _refuse_other_site(scope, send)
             return
-        if _from_another_site(scope):
+        await _respond(scope, send, 204, "text/plain; charset=utf-8", b"", extra=[
+            *_cors(origin), (b"access-control-allow-methods", b"POST"),
+            (b"access-control-allow-headers", b"content-type"), (b"access-control-max-age", b"600")])
+
+    async def __call__(self, scope, receive, send) -> None:
+        method = scope.get("method")
+        if method == "OPTIONS" and self.other_sites:
+            await self._preflight(scope, send)
+            return
+        if method != "POST":
+            allow = b"POST, OPTIONS" if self.other_sites else b"POST"
+            await _respond(scope, send, 405, "text/plain; charset=utf-8", b"Method not allowed",
+                           extra=[(b"allow", allow)])
+            return
+        cross_site = _from_another_site(scope)
+        if cross_site and not self.other_sites:
             await _refuse_other_site(scope, send)
             return
         content_type = (_header(scope, b"content-type") or b"").split(b";")[0].strip().lower()
@@ -745,24 +824,40 @@ class _CallStart:
             await _respond(scope, send, 415, "text/plain; charset=utf-8", JSON_ONLY_TEXT)
             return
         self.calls.recover()
+        cors: list[tuple[bytes, bytes]] = []
+        raw = None
+        if cross_site:  # the shop is in the body: read it before anything else is said to another site
+            raw = await read_body(receive)
+            if raw is None or not self._listed(_header(scope, b"origin") or b"", raw):
+                await _refuse_other_site(scope, send)
+                return
+            cors = _cors(_header(scope, b"origin") or b"")
         if self.calls.slot.busy:  # before reading the body, as the Pipecat /start guard
-            await _respond_json(scope, send, 409, {"error": "busy", "message": BUSY_TEXT})
+            await _respond_json(scope, send, 409, {"error": "busy", "message": BUSY_TEXT}, extra=cors)
             return
-        raw = await read_body(receive)
+        address = client_address(scope)
+        if not self.starts.allowed(address):
+            await _respond_json(scope, send, 429, {"error": "too_many", "message": TOO_MANY_TEXT}, extra=cors)
+            return
+        if raw is None:
+            raw = await read_body(receive)
         if raw is None:
             await _respond_json(scope, send, 413, {"error": "bad_request", "message": TOO_LARGE_TEXT})
             return
         try:
             join_pass = await self.start(raw)
         except Refused as refused:
-            await _respond_json(scope, send, refused.status, refused.body)
+            await _respond_json(scope, send, refused.status, refused.body, extra=cors)
             return
-        await _respond_json(scope, send, 200, asdict(join_pass))
+        self.starts.started(address)
+        await _respond_json(scope, send, 200, asdict(join_pass), extra=cors)
 
 class JoinApi(_CallStart):
-    """POST /api/livekit/join -> 200 JoinPass, or 400/409/413/503 {"error", "message"} (contracts/join-pass.md);
+    """POST /api/livekit/join -> 200 JoinPass, or 400/409/413/429/503 {"error", "message"} (contracts/join-pass.md);
     415 (plain text) unless the body is sent as application/json, which a page on another site cannot do without a
-    CORS preflight the app never answers."""
+    CORS preflight: answered (OPTIONS) only for the websites on a shop's list (spec 024)."""
+
+    other_sites = True
 
     async def start(self, raw: bytes) -> JoinPass:
         return await self.calls.join(raw)
@@ -918,6 +1013,7 @@ _PAGE_FILES = {
 }
 _NO_CACHE = b"no-cache"
 _IMMUTABLE = b"public, max-age=31536000, immutable"
+_ANY_SITE = (b"access-control-allow-origin", b"*")  # a public file, the same for everyone, sent without cookies
 
 
 class LiveKitPageFile:
@@ -933,7 +1029,8 @@ class LiveKitPageFile:
             await _respond(scope, send, 404, "text/plain; charset=utf-8", b"Not found")
             return
         cache = _IMMUTABLE if name.startswith("vendor/") else _NO_CACHE
-        await _respond(scope, send, 200, content_type, (PAGE_DIR / name).read_bytes(), cache)
+        public = [_ANY_SITE] if name.startswith("vendor/") else []  # spec 024: the widget imports the client module
+        await _respond(scope, send, 200, content_type, (PAGE_DIR / name).read_bytes(), cache, public)
 
 
 SHOP_DIR = PAGE_DIR / "shop"  # spec 015: the demo shop page and the talk-to-order widget
@@ -977,7 +1074,8 @@ class ShopFile:
         if content_type is None:
             await _respond(scope, send, 404, "text/plain; charset=utf-8", b"Not found")
             return
-        await _respond(scope, send, 200, content_type, (SHOP_DIR / name).read_bytes(), _NO_CACHE)
+        public = [_ANY_SITE] if name == "widget.js" else []  # spec 024: any website may load the widget
+        await _respond(scope, send, 200, content_type, (SHOP_DIR / name).read_bytes(), _NO_CACHE, public)
 
 
 class ShopApi:
@@ -1074,8 +1172,9 @@ def register_livekit(app, calls: LiveKitCalls | None = None, restaurants_dir: Pa
     add("/shop/{shop_id}", ShopPage(calls), methods=["GET"], include_in_schema=False)
     add("/shop-files/{name}", ShopFile(), methods=["GET"], include_in_schema=False)
     add("/api/shop/{shop_id}", ShopApi(calls), methods=["GET"], include_in_schema=False)
-    add("/api/livekit/join", JoinApi(calls), methods=["POST"], include_in_schema=False)
-    add("/api/livekit/phone-call", PhoneCallApi(calls), methods=["POST"], include_in_schema=False)
+    starts = CallStarts(calls.settings)  # spec 024: one count for every way of starting a call
+    add("/api/livekit/join", JoinApi(calls, starts), methods=["POST", "OPTIONS"], include_in_schema=False)
+    add("/api/livekit/phone-call", PhoneCallApi(calls, starts), methods=["POST"], include_in_schema=False)
     add("/api/livekit/phone-call/{call_id}", PhoneCallItemApi(calls), methods=["GET", "DELETE"],
         include_in_schema=False)
     add("/internal/livekit/phone-status", InternalPhoneStatus(calls), methods=["POST"], include_in_schema=False)

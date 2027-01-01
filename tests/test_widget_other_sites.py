@@ -1,0 +1,217 @@
+"""The widget on other websites (spec 024): a listed site may start its shop's talk-to-order calls and read the
+answer; every other cross-site request is refused as before; the widget's files are public; one address may start
+only so many calls in 10 minutes."""
+
+import json
+import shutil
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+from livekit_web_fakes import TEST_KEY, TEST_SECRET, TEST_URL, FakeClock, FakeLiveKitApi, asgi
+from order_agent.config import Settings
+from order_agent.heads.livekit.web import (TOO_MANY_TEXT, CallStarts, JoinApi, LiveKitCalls, LiveKitPageFile,
+                                           PhoneCallApi, ShopFile)
+from order_agent.heads.shared.call_slot import CallSlot
+from order_agent.jobs.registry import HELP_LINE, TALK_TO_ORDER, JobRegistry
+
+ROOT = Path(__file__).resolve().parent.parent
+LISTED = "https://pizza.example.com"
+OTHER = "https://other.example.com"
+
+
+def _noon() -> datetime:
+    return datetime(2026, 12, 9, 12, 0)
+
+
+def shops(tmp_path: Path) -> Path:
+    """A shops folder with two shops: my_pizza lists LISTED, your_pizza lists nothing."""
+    root = tmp_path / "shops"
+    for shop_id, sites in (("my_pizza", [LISTED, "http://localhost:8000"]), ("your_pizza", [])):
+        folder = root / shop_id
+        shutil.copytree(ROOT / "verticals" / "pizza", folder)
+        for name in ("vertical.yaml", "menu.yaml"):
+            path = folder / name
+            path.write_text(path.read_text(encoding="utf-8").replace("demo_pizza", shop_id), encoding="utf-8")
+        (folder / "sites.yaml").write_text(json.dumps({"allowed_sites": sites}), encoding="utf-8")
+    return root
+
+
+class Rig:
+    def __init__(self, tmp_path: Path, limit: int = 5) -> None:
+        self.settings = Settings(livekit_url=TEST_URL, livekit_api_key=TEST_KEY, livekit_api_secret=TEST_SECRET,
+                                 internal_token="unit-test-internal", call_starts_per_10_min=limit)
+        self.lk = FakeLiveKitApi()
+        self.slot = CallSlot()
+        self.seconds = 0.0
+        registry = JobRegistry(ROOT / "restaurants", ROOT / "verticals", shops_dir=shops(tmp_path))
+        self.calls = LiveKitCalls(lambda: self.settings, registry, slot=self.slot, api_factory=self.lk.factory,
+                                  clock=_noon, sleep=FakeClock().sleep)
+        self.api = JoinApi(self.calls, starts=CallStarts(lambda: self.settings, clock=lambda: self.seconds))
+
+    async def join(self, body=None, origin=None, forwarded=None, method="POST", app=None):
+        headers = {"content-type": "application/json", "host": "our.server.pk"}
+        if origin is not None:
+            headers["origin"] = origin
+        if forwarded is not None:
+            headers["x-forwarded-for"] = forwarded
+        body = {"job_id": TALK_TO_ORDER, "choice_id": "my_pizza"} if body is None else body
+        response = await asgi(app or self.api, method, "/api/livekit/join", json.dumps(body).encode(), headers)
+        self.slot.release()  # the next start finds the line free
+        return response
+
+
+# --- User Story 1: a listed site starts its shop's calls
+
+
+async def test_a_listed_site_starts_a_call_for_its_shop_and_may_read_the_pass(tmp_path):
+    response = await Rig(tmp_path).join(origin=LISTED)
+    assert response.status == 200 and response.json()["token"]
+    assert response.headers["access-control-allow-origin"] == LISTED
+    assert response.headers["vary"] == "Origin"
+    assert "access-control-allow-credentials" not in response.headers
+
+
+async def test_the_listed_origin_is_compared_as_a_browser_sends_it(tmp_path):
+    rig = Rig(tmp_path)
+    assert (await rig.join(origin="https://PIZZA.example.com")).status == 200
+    assert (await rig.join(origin="http://localhost:8000")).status == 200
+
+
+async def test_the_preflight_says_yes_for_a_listed_site(tmp_path):
+    rig = Rig(tmp_path)
+    response = await rig.join(origin=LISTED, method="OPTIONS", body={})
+    assert response.status == 204
+    assert response.headers["access-control-allow-origin"] == LISTED
+    assert response.headers["access-control-allow-methods"] == "POST"
+    assert response.headers["access-control-allow-headers"] == "content-type"
+    assert response.headers["access-control-max-age"] == "600" and response.headers["vary"] == "Origin"
+    assert rig.lk.calls("create_dispatch") == []  # a preflight starts nothing
+
+
+async def test_a_busy_line_is_said_in_a_way_the_listed_site_can_read(tmp_path):
+    rig = Rig(tmp_path)
+    rig.slot.try_acquire()
+    response = await asgi(rig.api, "POST", "/api/livekit/join", json.dumps({"job_id": TALK_TO_ORDER,
+                          "choice_id": "my_pizza"}).encode(), {"content-type": "application/json", "origin": LISTED,
+                          "host": "our.server.pk"})
+    assert response.status == 409 and response.headers["access-control-allow-origin"] == LISTED
+
+
+async def test_the_widget_and_the_call_library_are_public_files():
+    for app, path, params in ((ShopFile(), "/shop-files/widget.js", {"name": "widget.js"}),
+                              (LiveKitPageFile(), "/livekit/vendor/livekit-client.esm.mjs",
+                               {"name": "vendor/livekit-client.esm.mjs"})):
+        response = await asgi(app, "GET", path, path_params=params)
+        assert response.status == 200 and response.headers["access-control-allow-origin"] == "*", path
+    page = await asgi(LiveKitPageFile(), "GET", "/livekit/app.js", path_params={"name": "app.js"})
+    assert "access-control-allow-origin" not in page.headers  # only the files a widget loads
+
+
+# --- User Story 2: other websites are refused
+
+
+@pytest.mark.parametrize("origin, body", [
+    (OTHER, None),  # not on any list
+    (LISTED, {"job_id": TALK_TO_ORDER, "choice_id": "your_pizza"}),  # another shop's
+    (LISTED, {"job_id": TALK_TO_ORDER, "choice_id": "demo_pizza"}),  # a sample with no list
+    (LISTED, {"job_id": HELP_LINE, "choice_id": "bundu_khan"}),  # another job
+    (LISTED, {"job_id": TALK_TO_ORDER, "choice_id": "nowhere"}),
+    ("https://pizza.example.com.evil.com", None), ("http://pizza.example.com", None), ("null", None),
+])
+async def test_any_other_cross_site_start_is_refused_and_unreadable(tmp_path, origin, body):
+    rig = Rig(tmp_path)
+    response = await rig.join(body, origin=origin)
+    assert response.status == 403 and "access-control-allow-origin" not in response.headers
+    assert rig.lk.calls("create_dispatch") == []
+
+
+async def test_a_body_that_is_not_json_from_another_site_is_refused(tmp_path):
+    rig = Rig(tmp_path)
+    response = await asgi(rig.api, "POST", "/api/livekit/join", b"{not json", {"content-type": "application/json",
+                          "origin": LISTED, "host": "our.server.pk"})
+    assert response.status == 403
+
+
+async def test_the_preflight_is_refused_for_a_site_on_no_list(tmp_path):
+    response = await Rig(tmp_path).join(origin=OTHER, method="OPTIONS", body={})
+    assert response.status == 403 and "access-control-allow-origin" not in response.headers
+
+
+async def test_a_phone_call_from_another_site_is_refused_even_for_a_listed_one(tmp_path):
+    rig = Rig(tmp_path)
+    app = PhoneCallApi(rig.calls)
+    response = await rig.join({"job_id": "restaurant_order", "choice_id": "bundu_khan", "phone_id": "x"},
+                              origin=LISTED, app=app)
+    assert response.status == 403
+
+
+async def test_our_own_pages_are_as_before(tmp_path):
+    rig = Rig(tmp_path)
+    own = await rig.join({"job_id": TALK_TO_ORDER, "choice_id": "demo_pizza"}, origin="https://our.server.pk")
+    none = await rig.join({"job_id": TALK_TO_ORDER, "choice_id": "demo_pizza"})
+    assert own.status == 200 and none.status == 200
+    assert "access-control-allow-origin" not in own.headers and "access-control-allow-origin" not in none.headers
+
+
+# --- User Story 4: limits on starting calls
+
+
+async def test_the_sixth_start_in_ten_minutes_from_one_address_is_refused(tmp_path):
+    rig = Rig(tmp_path)
+    for _ in range(5):
+        assert (await rig.join(origin=LISTED)).status == 200
+    refused = await rig.join(origin=LISTED)
+    assert refused.status == 429 and refused.json() == {"error": "too_many", "message": TOO_MANY_TEXT}
+    assert TOO_MANY_TEXT == "Too many calls from here just now: please try again in a few minutes."
+    assert refused.headers["access-control-allow-origin"] == LISTED  # the widget can show it
+    rig.seconds = 601  # ten minutes on
+    assert (await rig.join(origin=LISTED)).status == 200
+
+
+async def test_the_limit_is_per_caller_behind_our_proxy(tmp_path):
+    rig = Rig(tmp_path, limit=2)
+    for _ in range(2):
+        assert (await rig.join(origin=LISTED, forwarded="203.0.113.5")).status == 200
+    assert (await rig.join(origin=LISTED, forwarded="203.0.113.5")).status == 429
+    assert (await rig.join(origin=LISTED, forwarded="198.51.100.7")).status == 200  # another caller
+
+
+async def test_refused_and_busy_starts_do_not_count(tmp_path):
+    rig = Rig(tmp_path, limit=1)
+    for _ in range(3):
+        assert (await rig.join(origin=OTHER)).status == 403
+        rig.slot.try_acquire()
+        busy = await asgi(rig.api, "POST", "/api/livekit/join", json.dumps({"job_id": TALK_TO_ORDER,
+                          "choice_id": "my_pizza"}).encode(), {"content-type": "application/json"})
+        rig.slot.release()
+        assert busy.status == 409
+        assert (await rig.join({"job_id": TALK_TO_ORDER, "choice_id": "nowhere"})).status == 400
+    assert (await rig.join(origin=LISTED)).status == 200
+    assert (await rig.join(origin=LISTED)).status == 429
+
+
+async def test_our_own_pages_are_limited_too(tmp_path):
+    rig = Rig(tmp_path, limit=1)
+    assert (await rig.join({"job_id": TALK_TO_ORDER, "choice_id": "demo_pizza"})).status == 200
+    assert (await rig.join({"job_id": TALK_TO_ORDER, "choice_id": "demo_pizza"})).status == 429
+
+
+def test_the_count_forgets_old_addresses():
+    now = [0.0]
+    starts = CallStarts(lambda: Settings(call_starts_per_10_min=1), clock=lambda: now[0])
+    for n in range(1000):
+        starts.started(f"10.0.{n // 250}.{n % 250}")
+    now[0] = 700
+    starts.started("10.9.9.9")
+    assert starts.remembered() == 1  # the others' starts are older than ten minutes
+
+
+def test_the_limit_comes_from_the_settings(monkeypatch):
+    from order_agent.config import load_settings
+
+    monkeypatch.setattr("order_agent.config.load_dotenv", lambda: None)
+    assert load_settings().call_starts_per_10_min == 5
+    monkeypatch.setenv("ORDER_AGENT_CALL_STARTS_PER_10_MIN", "12")
+    assert load_settings().call_starts_per_10_min == 12
