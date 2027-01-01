@@ -6,11 +6,14 @@ is one more descriptor here plus its package under jobs/.
 """
 
 from collections.abc import Callable, Mapping
+import os
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+
+from loguru import logger
 
 from order_agent.controller.job import Job
 from order_agent.jobs.capabilities.connectors import DeskConnectors, MemoryCalendar, NoMessenger
@@ -25,7 +28,7 @@ from order_agent.jobs.talk_to_order.job import TalkToOrderJob
 from order_agent.model.package import package_folders, read_header
 from order_agent.model.practice import FRONT_DESK, Business, list_businesses
 from order_agent.model.restaurant import GoalInput, Restaurant, brief_from_restaurant, list_restaurants
-from order_agent.model.vertical import Vertical, list_verticals
+from order_agent.model.vertical import Vertical, VerticalError, list_verticals, load_vertical
 
 
 @dataclass(frozen=True)
@@ -217,12 +220,54 @@ def _shop_choice(shop: Vertical) -> dict:
     }
 
 
+class _NoCart:
+    async def submit(self, order):  # pragma: no cover - never called
+        raise AssertionError("a check builds the job, it sends nothing")
+
+
 class _TalkToOrder:
-    def __init__(self, verticals_dir: Path) -> None:
+    """The samples (the repository's ``verticals/``, strict: a broken one stops the start, FR-009 of spec 015) and the
+    shops folder the admin panel edits (spec 021): there each shop loads on its own, and one that fails, or whose id is
+    taken, is skipped, with its reason kept for the admin (FR-008)."""
+
+    def __init__(self, verticals_dir: Path, shops_dir: Path) -> None:
         self.verticals_dir = verticals_dir
+        self.shops_dir = shops_dir
+        self._logged: set[tuple[str, str]] = set()
+
+    def _samples(self) -> list[Vertical]:
+        return list_verticals(self.verticals_dir) if self.verticals_dir.is_dir() else []
+
+    def _folder_shops(self, taken: set[str]) -> tuple[list[Vertical], dict[str, str]]:
+        shops: list[Vertical] = []
+        problems: dict[str, str] = {}
+        folders = sorted(p.parent for p in self.shops_dir.glob("*/vertical.yaml")) if self.shops_dir.is_dir() else []
+        for folder in folders:
+            try:
+                shop = load_vertical(folder)
+                TalkToOrderJob(shop, _NoCart())  # the agent's start check, per shop: one that fails is skipped
+            except Exception as exc:  # noqa: BLE001 - anything one shop's files do must not stop the others (FR-008)
+                problems[folder.name] = str(exc) or type(exc).__name__
+                continue
+            if shop.id in taken:
+                problems[folder.name] = f"the id {shop.id!r} is already used by another shop"
+                continue
+            taken.add(shop.id)
+            shops.append(shop)
+        for shop_id, reason in problems.items():
+            if (shop_id, reason) not in self._logged:  # shops are read on every request: log each problem once
+                self._logged.add((shop_id, reason))
+                logger.warning(f"Shop {shop_id!r} in {self.shops_dir} is skipped: {reason}")
+        return shops, problems
 
     def _shops(self) -> list[Vertical]:
-        return list_verticals(self.verticals_dir) if self.verticals_dir.is_dir() else []
+        samples = self._samples()
+        shops, _ = self._folder_shops({s.id for s in samples})
+        return sorted([*samples, *shops], key=lambda v: v.id)
+
+    def problems(self) -> dict[str, str]:
+        """The shops in the shops folder that are skipped, by folder name, with the reason."""
+        return self._folder_shops({s.id for s in self._samples()})[1]
 
     def page_data(self, now: datetime | None = None) -> dict:
         shops = self._shops()
@@ -239,11 +284,7 @@ class _TalkToOrder:
         """Every package loads, and its job could be built (its capabilities exist, every enforced policy is checked):
         ValueError otherwise, so a wrong file stops the agent from starting (FR-009, FR-013, FR-016)."""
 
-        class _NoCart:
-            async def submit(self, order):  # pragma: no cover - never called
-                raise AssertionError("a check builds the job, it sends nothing")
-
-        for shop in self._shops():
+        for shop in self._samples():  # the shops folder's were checked, one by one, as they were read
             TalkToOrderJob(shop, _NoCart())
 
     def shop(self, shop_id: str) -> Vertical:
@@ -369,12 +410,14 @@ class _FrontDesk:
 class JobRegistry:
     """Every job the call page offers, in the order it shows them."""
 
-    def __init__(self, restaurants_dir: Path = Path("restaurants"), verticals_dir: Path = Path("verticals"), *,
-                 clock: Callable[[], datetime] | None = None) -> None:
-        """``clock``: the front desk's, for tests (None: the real clock)."""
+    def __init__(self, restaurants_dir: Path = Path("restaurants"), verticals_dir: Path = Path("verticals"),
+                 shops_dir: Path | None = None, *, clock: Callable[[], datetime] | None = None) -> None:
+        """``shops_dir``: the admin panel's shops (spec 021); by default ORDER_AGENT_SHOPS_DIR, else ``shops``.
+        ``clock``: the front desk's, for tests (None: the real clock)."""
         restaurant = _RestaurantOrder(Path(restaurants_dir))
         help_line = _HelpLine(Path(restaurants_dir))
-        talk = self._talk = _TalkToOrder(Path(verticals_dir))
+        shops = Path(shops_dir) if shops_dir is not None else Path(os.getenv("ORDER_AGENT_SHOPS_DIR") or "shops")
+        talk = self._talk = _TalkToOrder(Path(verticals_dir), shops)
         desk = self._desk = _FrontDesk(Path(verticals_dir), clock)
         self._descriptors = (
             JobDescriptor(
@@ -402,6 +445,14 @@ class JobRegistry:
 
     def descriptors(self) -> tuple[JobDescriptor, ...]:
         return self._descriptors
+
+    def talk_to_order_shop(self, shop_id: str) -> Vertical:
+        """A talk-to-order shop by id, a sample or one in the shops folder (ValueError when there is none)."""
+        return self._talk.shop(shop_id)
+
+    def shop_problems(self) -> dict[str, str]:
+        """The shops folder's shops that are skipped, with why (spec 021 FR-008)."""
+        return self._talk.problems()
 
     def descriptor(self, job_id: str) -> JobDescriptor:
         found = next((d for d in self._descriptors if d.job_id == job_id), None)

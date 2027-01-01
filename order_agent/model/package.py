@@ -61,7 +61,7 @@ def read_model(folder: Path, name: str, model: type[BaseModel], error: type[Valu
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise error(f"{where}: the file does not exist") from None
-    except (OSError, yaml.YAMLError) as exc:
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:  # a file saved as ANSI or UTF-16 is not UTF-8
         raise error(f"{where}: cannot be read ({exc})") from None
     if not isinstance(data, dict):
         raise error(f"{where}: must hold fields, not {type(data).__name__}")

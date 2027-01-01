@@ -46,7 +46,7 @@ def _hhmm(value: Any) -> Any:
 
 
 def _checked_id(value: str) -> str:
-    if not _ITEM_ID.match(value):
+    if not _ITEM_ID.fullmatch(value):  # fullmatch: "$" would let a trailing newline through (spec 021 review)
         raise ValueError(f"item id {value!r} must be lowercase letters and digits joined by '-'")
     return value
 
@@ -306,7 +306,7 @@ class _Package(_Strict):
     @field_validator("id")
     @classmethod
     def _id(cls, value: str) -> str:
-        if not _SHOP_ID.match(value):
+        if not _SHOP_ID.fullmatch(value):
             raise ValueError(f"id {value!r} must be lowercase letters, digits and underscores")
         return value
 

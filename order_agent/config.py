@@ -56,6 +56,11 @@ class Settings(BaseModel):
     livekit_name: str = "order-agent"
     # Phone calls (spec 012). The saved phones; the trunk is only needed for real numbers (tel: addresses).
     phones_path: Path = Path("phones.yaml")
+    # The admin panel (spec 021): the shops it edits, outside the repository; the admin's sign-in; the session key.
+    shops_dir: Path = Path("shops")
+    admin_user: str | None = None
+    admin_password: str | None = Field(default=None, repr=False)
+    session_secret: str | None = Field(default=None, repr=False)
     sip_host: str | None = None
     sip_user: str | None = None
     sip_password: str | None = Field(default=None, repr=False)
@@ -150,6 +155,10 @@ def load_settings() -> Settings:
         "turn": os.getenv("ORDER_AGENT_TURN"),
         "livekit_name": os.getenv("ORDER_AGENT_LIVEKIT_NAME"),
         "phones_path": os.getenv("ORDER_AGENT_PHONES"),
+        "shops_dir": os.getenv("ORDER_AGENT_SHOPS_DIR"),
+        "admin_user": os.getenv("ORDER_AGENT_ADMIN_USER"),
+        "admin_password": os.getenv("ORDER_AGENT_ADMIN_PASSWORD"),
+        "session_secret": os.getenv("ORDER_AGENT_SESSION_SECRET"),
         "sip_host": os.getenv("ORDER_AGENT_SIP_HOST"),
         "sip_user": os.getenv("ORDER_AGENT_SIP_USER"),
         "sip_password": os.getenv("ORDER_AGENT_SIP_PASSWORD"),
