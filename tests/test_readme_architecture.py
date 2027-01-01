@@ -7,6 +7,7 @@ LAYER_DIRS = [
     "order_agent/model",
     "order_agent/controller",
     "order_agent/evaltools",
+    "order_agent/shops",
 ] + sorted(  # every head directory, so a new head must be documented too
     p.relative_to(ROOT).as_posix() for p in (ROOT / "order_agent" / "heads").iterdir()
     if p.is_dir() and p.name != "__pycache__"
