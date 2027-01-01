@@ -455,7 +455,7 @@ A red job blocks merging only once it is a required check (Settings, Branches, a
 | Full suite 2026-11-27 (spec 002, order fidelity) | **10 of 11 passed** ([evidence](evals/confirmation/full-suite-2026-11-27/README.md)). `minimum_reachable` now passes, and nothing regressed. Of the 12 failed attempts, 7 were the judge misreading the conduct rule, which has since been reworded and checked against known-bad calls. 4 were agent weaknesses: ignoring a pushed item, inventing a delivery fee of 0, and asking for dishes outside its brief. 1 was the simulated restaurant hanging up. The agent weaknesses were fixed and re-tested live, with transcripts read by hand. A judged re-run waits for Groq's daily token budget. |
 | Latency (end of speech to bot speaking) | Median 2.73 s, P90 3.64 s (n=28, bot on Groq, audio runs) |
 | Local LLM (Ollama, `qwen3:8b`) | Good as the simulated restaurant (2 wrong-total slips in 7 calls, never hung up early). Not reliable as the bot (it invented prices) or the judge. |
-| Unit tests | 3581 passing |
+| Unit tests | 3636 passing |
 
 Full write-up, with every number linked to its evidence: [docs/results-v1.md](docs/results-v1.md).
 
@@ -529,6 +529,7 @@ The eval tools in `order_agent/evaltools` sit beside these layers.
 | `order_agent/jobs/capabilities/base.py` | Capabilities | Spec 015: the `Capability` interface, `ConfirmedOrder` and `OrderLine` (what the website receives), `SubmitResult` and `OrderConnector`, `read_answer` (the website's answer: added, failed or unknown) |
 | `order_agent/jobs/capabilities/catalog.py` | Capabilities | `catalog`: `find_item` (an item's description, sizes and prices, a section, the toppings, or the whole catalogue; never refused) |
 | `order_agent/jobs/capabilities/ordering.py` | Capabilities | `ordering`: `set_item` (with toppings; after "that's all" its answer carries the read-back; the same pizza with other toppings from a later turn is asked about), `read_back`, `submit_order`, the order's states and `is_clear_yes`; checks the menu, sizes, toppings and their limit, quantity limit, read-back, yes and send-once policies |
+| `order_agent/jobs/capabilities/appointments.py` | Capabilities | Spec 023: `appointments`: `free_times`, `prepare_booking`, `read_back`, `save` (the time checked again first; the calendar's answer told truthfully; the caller's WhatsApp message after; no answer: unconfirmed, the staff told, never retried), one new booking per call, no "booked"/"sent" claim before it is true |
 | `order_agent/jobs/capabilities/practice_info.py` | Capabilities | Spec 023: `practice_info` (a provider's days, hours, fee and services; a service; the desk's hours, address, phone, all fees; "not in the information" otherwise) |
 | `order_agent/jobs/capabilities/registry.py` | Capabilities | Spec 023: the front desk's capabilities by name (`DESK_CAPABILITIES`), built from the business, its connectors and the clock; the optional members a front-desk capability may have |
 | `order_agent/jobs/front_desk/__init__.py` | Front desk job | Spec 023: the front desk package |

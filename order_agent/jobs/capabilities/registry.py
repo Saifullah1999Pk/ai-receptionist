@@ -15,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+from order_agent.jobs.capabilities.appointments import AppointmentsCapability
 from order_agent.jobs.capabilities.base import Capability
 from order_agent.jobs.capabilities.connectors import DeskConnectors
 from order_agent.jobs.capabilities.practice_info import PracticeInfoCapability
@@ -32,4 +33,7 @@ DeskFactory = Callable[[DeskContext], Capability]
 
 DESK_CAPABILITIES: dict[str, DeskFactory] = {
     "practice_info": lambda context: PracticeInfoCapability(context.business.practice),
+    "appointments": lambda context: AppointmentsCapability(
+        context.business.practice, context.business.id, context.connectors,
+        context.business.policies.limits.answer_seconds, context.clock),
 }

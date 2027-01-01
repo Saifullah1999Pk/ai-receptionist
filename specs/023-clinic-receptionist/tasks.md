@@ -40,7 +40,7 @@ Ollama. Paths are from the repository root.
 
 ## Phase 4: User Story 2 - Book (P1)
 
-- [ ] T008 [US2] `tests/test_appointments.py` (RED): Story 2's six scenarios with `MemoryCalendar` and
+- [x] T008 [US2] `tests/test_appointments.py` (RED): Story 2's six scenarios with `MemoryCalendar` and
   `MemoryMessenger` (free times; prepare, read back heard in full, clear yes, save; re-check before saving; one new
   booking; `unknown` never said as booked, and the staff are sent a note about it; the message after, and a failed message said truthfully; the "booked" and
   "sent" claim guard); then `order_agent/jobs/capabilities/appointments.py` (GREEN).
