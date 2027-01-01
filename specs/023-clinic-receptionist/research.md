@@ -72,3 +72,14 @@
 Every FR-001 to FR-022 and SC-001 to SC-006 has a task. Two gaps, fixed in tasks.md and contracts/connectors.md: Story
 2 scenario 6 ("staff are told" when the calendar does not answer) had no task (medium: T008 now sends the staff a
 note through `DeskConnectors`), and the time limit (FR-020) was not named in T007 (low). No constitution conflict.
+
+## R8. Decisions made while building (2027-01-02)
+
+- **Providers, not doctors.** The architecture test of spec 015 (FR-012) forbids "doctor" and "clinic" in
+  `jobs/capabilities/`. The folder lists `providers` with a `role` and says what they are called
+  (`provider_word: doctor`), so the same building blocks serve a dentist or a salon.
+- **The fee guard is the job's.** Capabilities may not import the help line's number reader (a job), and the pizza
+  shop's price guard is its job's too; so `practice-fees` is a front-desk rule (`jobs/front_desk/guard.py`), as
+  `menu-prices` is talk-to-order's. R4's rule is unchanged, with "next to a currency word" judged at any size.
+- **Busy times are not appointments.** `Calendar.busy` returns `model/slots.py`'s `Busy` (start, end, provider), so
+  the business's own blocks need no patient.

@@ -5,33 +5,33 @@ Ollama. Paths are from the repository root.
 
 ## Phase 1: Setup
 
-- [ ] T001 `order_agent/jobs/capabilities/agreement.py`: move `is_clear_yes`, `takes_back`, `says_done` and their
+- [x] T001 `order_agent/jobs/capabilities/agreement.py`: move `is_clear_yes`, `takes_back`, `says_done` and their
   helpers out of `order_agent/jobs/capabilities/ordering.py` unchanged; `ordering.py` imports and re-exports them.
   The existing tests are the check (no new behaviour). `pyproject.toml` names `google-auth` (already locked).
 
 ## Phase 2: Foundational (the folder, the rules, the connectors)
 
-- [ ] T002 `tests/test_practice.py` (RED), then `order_agent/model/package.py` (the header: `id`, `kind`, `job`
+- [x] T002 `tests/test_practice.py` (RED), then `order_agent/model/package.py` (the header: `id`, `kind`, `job`
   default `talk_to_order`, `capabilities`) and `order_agent/model/practice.py` (`Practice`, `DeskPolicies`,
   `Business`, `load_business`, `list_businesses`) per data-model.md: every rule there refused with the file and field
   named; `list_verticals` in `order_agent/model/vertical.py` skips folders whose `job` is not `talk_to_order`.
-- [ ] T003 [P] `tests/test_slots.py` (RED), then `order_agent/model/slots.py`: `free_slots(practice, doctor_id,
+- [x] T003 [P] `tests/test_slots.py` (RED), then `order_agent/model/slots.py`: `free_slots(practice, doctor_id,
   service_id, day, busy, now)` and `why_not(...)` per data-model.md "Slot"; time zones (server clock in UTC); and
   SC-002 over 500 seeded random calendars: never outside hours, in the past, within the notice, beyond the days
   ahead, or over a busy time.
-- [ ] T004 [P] `tests/test_phone_numbers.py` (RED), then `order_agent/model/phone_numbers.py`: `whatsapp_number(text)`
+- [x] T004 [P] `tests/test_phone_numbers.py` (RED), then `order_agent/model/phone_numbers.py`: `whatsapp_number(text)`
   (`0300 1234567`, `+92 300 1234567`, `923001234567`, "oh three double oh..." digits in words) to `+923001234567`, or
   `None`; `spoken_digits(number)` ("0 3 0 0, 1 2 3, 4 5 6 7").
-- [ ] T005 [P] `tests/test_connectors.py` (RED), then `order_agent/jobs/capabilities/connectors.py`: `Answer`,
+- [x] T005 [P] `tests/test_connectors.py` (RED), then `order_agent/jobs/capabilities/connectors.py`: `Answer`,
   `Appointment`, the `Calendar` and `Messenger` protocols, `MemoryCalendar`, `MemoryMessenger`, `NoMessenger` per
   contracts/connectors.md.
-- [ ] T006 `verticals/clinic/` (vertical.yaml, practice.yaml, policies.yaml: a made-up clinic, "Shifa Family Clinic
+- [x] T006 `verticals/clinic/` (vertical.yaml, practice.yaml, policies.yaml: a made-up clinic, "Shifa Family Clinic
   (sample)", three doctors, four services) and `tests/fixtures/verticals/dentist/` (files only); both load in
   `tests/test_practice.py`.
 
 ## Phase 3: User Story 1 - Answer questions (P1)
 
-- [ ] T007 [US1] `tests/test_front_desk.py` (RED): the job greets as an automated assistant, refuses an unknown
+- [x] T007 [US1] `tests/test_front_desk.py` (RED): the job greets as an automated assistant, refuses an unknown
   capability or an unchecked enforced rule, ends only after the goodbye and the closing line, ends politely at the
   time limit, and answers Story 1's
   scenarios through `practice_info`; then `order_agent/jobs/capabilities/practice_info.py` (tool and the fee guard,
