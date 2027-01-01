@@ -183,3 +183,93 @@ def test_the_report(info):
     assert [r.tool for r in report.refused] == ["no_such_tool"]
     assert info.summary(report).startswith("The front desk call for Shifa Family Clinic ended (answered)")
     assert info.result_message(report)["type"] == "call_result"
+
+
+# --- User Story 5: the registry, and another business with no code
+
+
+from order_agent.jobs.capabilities.connectors import NoMessenger  # noqa: E402
+from order_agent.jobs.registry import FRONT_DESK, JobRegistry  # noqa: E402
+
+FIXTURES = Path("tests/fixtures/verticals")
+
+
+def test_the_call_page_offers_the_front_desk_with_each_business():
+    registry = JobRegistry(verticals_dir=Path("verticals"))
+    assert [d.job_id for d in registry.descriptors()][-1] == FRONT_DESK
+    entry = next(e for e in registry.page_data(NOW.replace(tzinfo=None)) if e["job_id"] == FRONT_DESK)
+    assert entry["fields"] == [] and entry["defaults"] == {"demo_clinic": {}}
+    [choice] = entry["choices"]
+    assert (choice["id"], choice["name"], choice["subtitle"]) == ("demo_clinic", "Shifa Family Clinic", "clinic")
+    assert choice["label"]  # a made-up business
+    doctors, services = choice["sections"]
+    assert doctors["name"] == "Doctors" and doctors["items"][0] == {
+        "name": "Dr Ayesha Khan, general physician: Monday to Thursday 10:00-14:00", "price_pkr": "2000"}
+    assert services["items"][2] == {"name": "Child vaccination (15 minutes)", "price_pkr": "1000"}
+    assert services["items"][0] == {"name": "General consultation (20 minutes)", "price_pkr": "2000"}
+    facts = {f["label"]: f["value"] for f in choice["facts"]}
+    assert facts["Address"].startswith("House 12") and facts["Phone"] == "051 111 222 333"
+
+
+def test_a_call_request_names_a_business_and_nothing_else():
+    registry = JobRegistry(verticals_dir=Path("verticals"))
+    request = registry.parse_request({"job_id": FRONT_DESK, "choice_id": "demo_clinic", "fields": {}})
+    assert (request.job_id, request.choice_id) == (FRONT_DESK, "demo_clinic")
+    with pytest.raises(ValueError, match="unknown business"):
+        registry.parse_request({"job_id": FRONT_DESK, "choice_id": "nowhere"})
+    with pytest.raises(ValueError, match="takes no fields"):
+        registry.parse_request({"job_id": FRONT_DESK, "choice_id": "demo_clinic", "fields": {"x": 1}})
+
+
+def test_the_job_uses_the_heads_connectors_or_else_stand_ins_kept_for_the_servers_life():
+    registry = JobRegistry(verticals_dir=Path("verticals"))
+    request = registry.parse_request({"job_id": FRONT_DESK, "choice_id": "demo_clinic"})
+    given = DeskConnectors(MemoryCalendar(), MemoryMessenger(), "+923330000000")
+    job = registry.create(request, NOW, {"connectors": given})
+    assert isinstance(job, FrontDeskJob) and job.capabilities[1].calendar is given.calendar
+    first, second = registry.create(request, NOW), registry.create(request, NOW)
+    assert first.capabilities[1].calendar is second.capabilities[1].calendar  # one calendar for the server's life
+    assert isinstance(first.capabilities[1].messenger, NoMessenger)
+
+
+def test_at_start_every_business_folder_must_make_its_job(tmp_path):
+    JobRegistry(verticals_dir=Path("verticals")).check()
+    JobRegistry(verticals_dir=FIXTURES).check()
+    broken = folder(tmp_path, capabilities=("practice_info", "massage"))
+    with pytest.raises(ValueError, match="massage"):
+        JobRegistry(verticals_dir=broken.parent).check()
+
+
+def test_a_folder_naming_a_job_that_does_not_exist_stops_the_start(tmp_path):
+    copy = folder(tmp_path)
+    path = copy / "vertical.yaml"
+    path.write_text(path.read_text(encoding="utf-8").replace("job: front_desk", "job: tea_party"), encoding="utf-8")
+    with pytest.raises(ValueError, match="tea_party"):
+        JobRegistry(verticals_dir=copy.parent).check()
+
+
+def test_a_dentist_from_files_alone_answers_and_books():
+    """SC-003: a second business, only files in tests/fixtures/verticals/dentist, runs on the same code."""
+    registry = JobRegistry(verticals_dir=FIXTURES, clock=lambda: NOW)
+    entry = next(e for e in registry.page_data(NOW.replace(tzinfo=None)) if e["job_id"] == FRONT_DESK)
+    assert [c["id"] for c in entry["choices"]] == ["test_dentist"] and entry["choices"][0]["sections"][0]["name"] == "Dentists"
+    calendar, messenger = MemoryCalendar(), MemoryMessenger()
+    request = registry.parse_request({"job_id": FRONT_DESK, "choice_id": "test_dentist"})
+    job = registry.create(request, NOW, {"connectors": DeskConnectors(calendar, messenger, None)})
+    assert "Bright Smile Dental" in job.opening.line and "dentist" in job.instructions()
+    assert "1500 PKR" in run(job, "practice_info", query="Dr Omar").message
+    times = run(job, "free_times", service="scaling", date="2027-01-05")  # Tuesday
+    assert times.ok and "12:30" in times.message
+    assert run(job, "prepare_booking", service="scaling", provider="Dr Omar Farooq", start="2027-01-05T12:30",
+               name="Hamza", phone="0333 1112222").ok
+    read = run(job, "read_back")
+    job.said(job.capabilities[1].read_back_text, spoken=False)
+    job.heard("Yes, please.")
+    saved = run(job, "save")
+    assert read.ok and saved.ok, saved.message
+    [event] = calendar.events.values()
+    assert (event.business_id, event.provider_id, event.service_id) == ("test_dentist", "omar-farooq", "scaling")
+    assert "Bright Smile Dental" in messenger.sent[0][1]
+    assert job.spoken_text("You're booked.") == "You're booked."  # true now
+    report = job.build_report("booked", "", [], NOW, NOW)
+    assert report.parts["appointments"]["changes"][0]["kind"] == "new"

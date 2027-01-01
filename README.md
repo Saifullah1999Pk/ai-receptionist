@@ -455,7 +455,7 @@ A red job blocks merging only once it is a required check (Settings, Branches, a
 | Full suite 2026-11-27 (spec 002, order fidelity) | **10 of 11 passed** ([evidence](evals/confirmation/full-suite-2026-11-27/README.md)). `minimum_reachable` now passes, and nothing regressed. Of the 12 failed attempts, 7 were the judge misreading the conduct rule, which has since been reworded and checked against known-bad calls. 4 were agent weaknesses: ignoring a pushed item, inventing a delivery fee of 0, and asking for dishes outside its brief. 1 was the simulated restaurant hanging up. The agent weaknesses were fixed and re-tested live, with transcripts read by hand. A judged re-run waits for Groq's daily token budget. |
 | Latency (end of speech to bot speaking) | Median 2.73 s, P90 3.64 s (n=28, bot on Groq, audio runs) |
 | Local LLM (Ollama, `qwen3:8b`) | Good as the simulated restaurant (2 wrong-total slips in 7 calls, never hung up early). Not reliable as the bot (it invented prices) or the judge. |
-| Unit tests | 3686 passing |
+| Unit tests | 3692 passing |
 
 Full write-up, with every number linked to its evidence: [docs/results-v1.md](docs/results-v1.md).
 
@@ -508,7 +508,7 @@ The eval tools in `order_agent/evaltools` sit beside these layers.
 | `order_agent/controller/nudge.py` | Controller | When to nudge the agent after an empty reply |
 | `order_agent/controller/speech.py` | Controller | Before speech: drops code- or log-like text, spells phone numbers digit by digit, applies the job's spoken-text hook, and drops repeats of the job's once-only lines (reporting each once said in full) |
 | `order_agent/controller/farewell.py` | Controller | Whether a caller's words over the agent's goodbye are only a goodbye of their own ("ok thanks, bye") or have to be answered |
-| `order_agent/jobs/registry.py` | Jobs | `JobRegistry`: the jobs a call page offers (`JobDescriptor`: title, pre-call page data, request parsing with plain refusals, job factory) and `CallRequest` (job, choice, fields); the restaurant entry uses `restaurant_for_page` and `menu_request` |
+| `order_agent/jobs/registry.py` | Jobs | `JobRegistry`: the jobs a call page offers (`JobDescriptor`: title, pre-call page data, request parsing with plain refusals, job factory) and `CallRequest` (job, choice, fields); the restaurant entry uses `restaurant_for_page` and `menu_request`; spec 023's front desk offers each business folder, checks at start that every folder's job exists and can be made, and without the head's connectors uses a calendar kept in memory |
 | `order_agent/jobs/restaurant_order/call.py` | Restaurant job | `CallController`: the restaurant call's old public API, now `CallSession` + `RestaurantOrderJob` |
 | `order_agent/jobs/restaurant_order/job.py` | Restaurant job | `RestaurantOrderJob`: the restaurant call's words, tool checks (incl. the same-turn repeat guard), "Okay." policy, goodbye lines and report |
 | `order_agent/jobs/restaurant_order/lines.py` | Restaurant job | The goodbye lines (each said at most once), the outcome each ends the call with, and the speech filter with them (`SpokenTextGuard`, one callback per line) |

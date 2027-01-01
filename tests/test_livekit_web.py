@@ -39,7 +39,7 @@ def test_jobs_api_matches_page_data_contract():
     assert response.headers["content-type"].startswith("application/json")
     jobs = response.json()
     assert jobs == JobRegistry(RESTAURANTS).page_data(_noon())
-    assert [j["job_id"] for j in jobs] == ["restaurant_order", "help_line"]  # Stage 2 (T082) adds the help line
+    assert [j["job_id"] for j in jobs] == ["restaurant_order", "help_line", "front_desk"]  # Stage 2 (T082) adds the help line; spec 023 the front desk
     for job in jobs:
         assert set(job) == {"job_id", "title", "help", "choices", "fields", "defaults"}
         assert job["choices"]

@@ -60,7 +60,7 @@ Ollama. Paths are from the repository root.
 
 ## Phase 7: User Story 5 - Another business, no code (P2)
 
-- [ ] T011 [US5] `tests/test_front_desk.py` (RED): the dentist fixture builds, answers and books from its own
+- [x] T011 [US5] `tests/test_front_desk.py` (RED): the dentist fixture builds, answers and books from its own
   details; a folder naming a missing capability or an unchecked rule refuses to start; then the `front_desk`
   descriptor in `order_agent/jobs/registry.py` (page choices, `check()` at start) (GREEN). The pizza tests unchanged.
 
