@@ -75,3 +75,6 @@ The second re-review found everything fixed, no deadlock, and "ready to merge", 
 test first: at most 2 sign-ins in hand from one address (so one address cannot fill the queue and turn the admin
 away), and the owners' file replaced with the same retries as the menu (on Windows a sign-in reading it blocks it for
 a moment), with a plain "try again" if it stays busy.
+
+A third re-review found both fixed and the PR ready to merge, with one last small point, fixed test first: only the
+sign-in itself is held to the sign-in limits, so signing out never waits behind a flood.

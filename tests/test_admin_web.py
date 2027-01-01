@@ -315,3 +315,13 @@ def test_one_address_flooding_sign_ins_does_not_turn_the_admin_away(tmp_path, mo
     flood, admin = asyncio.run(flood_and_admin())
     assert admin == 200, (admin, flood)
     assert flood.count(429) >= 15, flood  # two at a time from one address
+
+
+def test_signing_out_is_never_held_back_by_sign_ins(tmp_path):
+    client, panel = _app(tmp_path)
+    _signed_in(client)
+    panel.sign_ins_waiting = 12  # as during a flood of sign-ins
+    panel.sign_ins_from["testclient"] = 2
+    out = client.post("/api/admin/logout", json={})
+    assert out.status_code == 200, out.text
+    assert client.get("/api/admin/me").status_code == 401

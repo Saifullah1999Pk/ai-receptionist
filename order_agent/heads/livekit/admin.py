@@ -163,11 +163,13 @@ class _Request:
 
 
 class AdminEndpoint:
-    """One path of the API: its methods, whether it needs a session (and the admin), and the handler."""
+    """One path of the API: its methods, whether it needs a session (and the admin), and the handler. ``slow``: it
+    checks a password, so it is held to the sign-in limits; nothing else is (signing out never waits)."""
 
     def __init__(self, panel: AdminPanel, handlers: dict[str, Handler], *, signed_in: bool = True,
-                 admin: bool = False) -> None:
+                 admin: bool = False, slow: bool = False) -> None:
         self.panel, self.handlers, self.signed_in, self.admin = panel, handlers, signed_in, admin
+        self.slow = slow
 
     async def __call__(self, scope, receive, send) -> None:
         method = scope.get("method", "GET")
@@ -194,7 +196,7 @@ class AdminEndpoint:
                     except (ValueError, RecursionError):
                         raise _Answer(400, "bad_request", "That could not be read.") from None
             request = _Request(self.panel, scope, body)
-            if self.signed_in:
+            if not self.slow:
                 status, data, extra = await asyncio.to_thread(self._run, handler, request, accounts, sessions)
             else:
                 panel, who = self.panel, _client(scope)
@@ -374,7 +376,7 @@ def register_admin(app, panel: AdminPanel) -> None:
     add("/admin", AdminPage("index.html"), methods=["GET"], include_in_schema=False)
     add("/admin-files/{name}", AdminPage(), methods=["GET"], include_in_schema=False)
     routes: list[tuple[str, AdminEndpoint]] = [
-        ("/api/admin/login", AdminEndpoint(panel, {"POST": _login}, signed_in=False)),
+        ("/api/admin/login", AdminEndpoint(panel, {"POST": _login}, signed_in=False, slow=True)),
         ("/api/admin/logout", AdminEndpoint(panel, {"POST": _logout}, signed_in=False)),
         ("/api/admin/me", AdminEndpoint(panel, {"GET": _me})),
         ("/api/admin/password", AdminEndpoint(panel, {"POST": _password})),
