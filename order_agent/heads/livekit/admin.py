@@ -323,6 +323,15 @@ def _restore(request: _Request):
     return 200, {"version": new}, []
 
 
+def _save_sites(request: _Request):
+    """Spec 024: the admin sets the websites that may start the shop's calls."""
+    store, _, _ = request.panel.parts()
+    shop_id = _shop_for(request)
+    saved = store.save_sites(shop_id, request.field("sites"), admin=request.who.role == "admin")
+    logger.info(f"Admin panel: {request.who.user} set the websites of the shop {shop_id!r}: {', '.join(saved) or 'none'}")
+    return 200, {"sites": saved}, []
+
+
 def _owners(request: _Request):
     _, accounts, _ = request.panel.parts()
     return 200, accounts.owners(request.params.get("shop_id", "")), []
@@ -384,6 +393,7 @@ def register_admin(app, panel: AdminPanel) -> None:
         ("/api/admin/shops/{shop_id}", AdminEndpoint(panel, {"GET": _read_shop, "POST": _save_shop})),
         ("/api/admin/shops/{shop_id}/history", AdminEndpoint(panel, {"GET": _history})),
         ("/api/admin/shops/{shop_id}/restore", AdminEndpoint(panel, {"POST": _restore})),
+        ("/api/admin/shops/{shop_id}/sites", AdminEndpoint(panel, {"POST": _save_sites}, admin=True)),
         ("/api/admin/shops/{shop_id}/owners", AdminEndpoint(panel, {"GET": _owners, "POST": _add_owner}, admin=True)),
         ("/api/admin/shops/{shop_id}/owners/{user}", AdminEndpoint(panel, {"DELETE": _remove_owner}, admin=True)),
     ]

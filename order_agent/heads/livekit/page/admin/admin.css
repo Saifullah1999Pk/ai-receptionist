@@ -30,3 +30,4 @@ th { color: #5c5046; font-weight: 600; }
 .hint { color: #6b5d4f; font-size: 13px; }
 .secret { font-family: ui-monospace, monospace; background: #fff7d6; padding: 4px 8px; border-radius: 4px; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+textarea { width: 100%; font: inherit; box-sizing: border-box; }

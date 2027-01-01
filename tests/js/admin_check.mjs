@@ -48,4 +48,9 @@ check("toppings", core.toEdit(state, false).toppings[0].id === "honey" && core.t
 const blank = core.newItem();
 check("a blank price is left out, for the server to refuse with its reason", !("price" in core.itemToEdit(blank)));
 
+// spec 024: a shop's websites, one per line
+check("websites from the box", same(core.sitesFromText(" https://a.example.com \n\nhttp://localhost:8000\r\n"),
+      ["https://a.example.com", "http://localhost:8000"]));
+check("no websites is an empty list", same(core.sitesFromText("  \n "), []));
+
 process.exit(results.every(Boolean) ? 0 : 1);

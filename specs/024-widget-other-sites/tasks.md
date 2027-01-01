@@ -25,7 +25,7 @@ Each task: write the tests, see them fail, write the code, see everything pass, 
 
 ## Phase 4: User Story 3 - the admin keeps the list (P2)
 
-- [ ] T005 [US3] `tests/test_shop_store.py`, `tests/test_admin_web.py`, `tests/test_admin_page_js.py` (RED):
+- [x] T005 [US3] `tests/test_shop_store.py`, `tests/test_admin_web.py`, `tests/test_admin_page_js.py` (RED):
   `save_sites` (admin only, not samples, wrong addresses refused, atomic), the endpoint, `ShopView.sites`, the next
   start uses it (SC-004), `sitesFromText`; then `shops/store.py`, `admin.py`, `page/admin/` (GREEN).
 

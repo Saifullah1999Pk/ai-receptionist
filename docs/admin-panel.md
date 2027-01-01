@@ -42,6 +42,14 @@ limits are the admin's.
 - **Two tabs:** if the shop changed since the page was opened, a save is refused: reload, then change it again.
 - **Undo:** the last 10 versions are kept; "Bring back" restores one (and keeps the one it replaces).
 
+## Websites that may use the widget
+
+A shop's own website can start talk-to-order calls with the widget ([docs/widget.md](widget.md)) only if its address
+is on the shop's list: **only the admin changes the list**, under "Websites that may use the widget" at the foot of the
+shop; the owner sees it. One address per line, as the browser shows it (`https://shop.example.com`; `http://` only for
+`localhost`, for testing; no path). The next call uses a change. An empty list means the widget works only on our own
+pages. A sample shop's list is changed only in the repository (`sites.yaml` in its folder).
+
 ## Good to know
 
 - A call already running keeps the menu it started with; the next call uses the new one.

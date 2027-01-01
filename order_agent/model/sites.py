@@ -56,7 +56,9 @@ class Sites(BaseModel):
             return value
         found: list[str] = []
         for text in value:
-            origin = canonical_origin(text) if isinstance(text, str) else text
+            if not isinstance(text, str):
+                raise ValueError(f"{text!r} is not {_EXAMPLE}")
+            origin = canonical_origin(text)
             if origin not in found:
                 found.append(origin)
         if len(found) > MAX_SITES:
