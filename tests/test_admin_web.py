@@ -234,3 +234,53 @@ def test_a_shop_id_with_a_newline_is_refused(tmp_path):
     _signed_in(client)
     response = client.post("/api/admin/shops", json={"id": "nl\n", "name": "X", "currency": "PKR", "timezone": "Asia/Karachi"})
     assert response.status_code == 422
+
+
+def test_misses_are_counted_per_address_behind_our_proxy(tmp_path):
+    client, _ = _app(tmp_path)
+    proxied = TestClient(client.app, client=("127.0.0.1", 50000))
+    for _ in range(5):
+        proxied.post("/api/admin/login", json={"user": "admin", "password": "not-the-password"},
+                     headers={"x-forwarded-for": "198.51.100.7"})
+    paused = proxied.post("/api/admin/login", json=ADMIN, headers={"x-forwarded-for": "198.51.100.7"})
+    assert paused.status_code == 429
+    other = proxied.post("/api/admin/login", json=ADMIN, headers={"x-forwarded-for": "203.0.113.9"})
+    assert other.status_code == 200, other.text
+
+
+def test_a_forwarded_address_from_elsewhere_is_not_believed(tmp_path):
+    client, _ = _app(tmp_path)
+    for i in range(5):  # a client not on this machine names a new address each time
+        client.post("/api/admin/login", json={"user": "admin", "password": "not-the-password"},
+                    headers={"x-forwarded-for": f"198.51.100.{i}"})
+    assert client.post("/api/admin/login", json=ADMIN).status_code == 429
+
+
+def test_a_flood_of_sign_ins_is_answered_at_once_not_queued(tmp_path, monkeypatch):
+    import asyncio
+    import time
+
+    import httpx
+
+    from order_agent.shops.accounts import Accounts
+
+    client, panel = _app(tmp_path)
+    real_check = Accounts.check
+
+    def slow_check(self, *args, **kwargs):
+        time.sleep(0.2)
+        return real_check(self, *args, **kwargs)
+
+    monkeypatch.setattr(Accounts, "check", slow_check)
+
+    async def flood() -> list[int]:
+        transport = httpx.ASGITransport(app=client.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as http:
+            answers = await asyncio.gather(*(
+                http.post("/api/admin/login", json={"user": f"nobody{i}", "password": "whatever-it-is"})
+                for i in range(20)))
+        return [a.status_code for a in answers]
+
+    codes = asyncio.run(flood())
+    assert codes.count(429) >= 8, codes  # two run, ten wait, the rest are told at once
+    assert set(codes) <= {401, 429}, codes

@@ -14,6 +14,7 @@ import os
 import re
 import secrets
 import shutil
+import threading
 import time as clock_time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -104,12 +105,20 @@ def _dump(data: dict[str, Any]) -> bytes:
 def _load(path: Path) -> dict[str, Any]:
     """A YAML file that holds fields; StoreError with a plain reason otherwise (unreadable, not UTF-8, a list...)."""
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        data = path.read_bytes()
+    except OSError as exc:
         raise StoreError(f"{path.name} cannot be read ({type(exc).__name__})") from None
-    if not isinstance(data, dict):
-        raise StoreError(f"{path.name} does not hold a shop")
-    return data
+    return _parse(data, path.name)
+
+
+def _parse(data: bytes, name: str) -> dict[str, Any]:
+    try:
+        fields = yaml.safe_load(data.decode("utf-8")) or {}
+    except (UnicodeDecodeError, yaml.YAMLError) as exc:
+        raise StoreError(f"{name} cannot be read ({type(exc).__name__})") from None
+    if not isinstance(fields, dict):
+        raise StoreError(f"{name} does not hold a shop")
+    return fields
 
 
 def _replace(src: Path, dst: Path) -> None:
@@ -141,6 +150,9 @@ class ShopStore:
         self.samples = Path(samples)
         self.standard_policies = Path(standard_policies)
         self.clock = clock
+        # Requests run in threads: every change to the shops folder (menus, history, new shops, owners) holds this,
+        # so two saves from one version cannot both win (the re-review). One web app process.
+        self.lock = threading.RLock()
 
     # --- finding shops
 
@@ -202,10 +214,10 @@ class ShopStore:
         package = _load(folder / "vertical.yaml")
         menu_path = folder / str(package.get("catalogue", "menu.yaml"))
         try:
-            data = menu_path.read_bytes()
+            data = menu_path.read_bytes()  # read once: the version and the menu come from the same save
         except OSError:
             raise StoreError(f"{menu_path.name} cannot be read") from None
-        raw = _load(menu_path)
+        raw = _parse(data, menu_path.name)
         policies = _load(folder / str(package.get("policies", "policies.yaml")))
         details = {k: raw.get(k) for k in DETAILS if k in raw}
         if isinstance(details.get("opening_hours"), dict):
@@ -238,6 +250,13 @@ class ShopStore:
         if not isinstance(currency, str) or not _CURRENCY.fullmatch(currency):
             raise StoreError("The currency must be 3 capital letters, such as PKR.")
         _check_zone(zone)
+        with self.lock:
+            if (self.root / shop_id).exists():
+                raise StoreError(f"The id {shop_id!r} is already used by another shop.")
+            self._make(shop_id, name, currency, zone)
+        return self.read(shop_id)
+
+    def _make(self, shop_id: str, name: str, currency: str, zone: str) -> None:
         staged = self._staging()
         try:
             (staged / "vertical.yaml").write_bytes(_dump({
@@ -253,13 +272,16 @@ class ShopStore:
             os.replace(staged, self.root / shop_id)  # the folder appears whole, or not at all
         finally:
             shutil.rmtree(staged, ignore_errors=True)
-        return self.read(shop_id)
 
     # --- saving
 
     def save(self, shop_id: str, edit: dict[str, Any], base_version: str, *, admin: bool) -> str:
         """Saves the shop's details, menu and toppings (and, for the admin, its currency, time zone and limits) after
         the agent's own checks; the new version. StoreError, with nothing written, otherwise."""
+        with self.lock:
+            return self._save(shop_id, edit, base_version, admin=admin)
+
+    def _save(self, shop_id: str, edit: dict[str, Any], base_version: str, *, admin: bool) -> str:
         folder, editable = self._find(shop_id)
         if not editable:
             raise StoreError("This is a sample shop: it cannot be changed here.")
@@ -298,7 +320,8 @@ class ShopStore:
                     try:
                         _replace(staged / "policies.yaml", folder / "policies.yaml")
                     except OSError:
-                        (folder / "menu.yaml").write_bytes(current_bytes)  # back as it was: all or nothing
+                        (staged / "menu-before.yaml").write_bytes(current_bytes)
+                        _replace(staged / "menu-before.yaml", folder / "menu.yaml")  # back as it was: all or nothing
                         raise
             except OSError:
                 raise StoreError("The shop could not be saved just now; try again.") from None
@@ -309,13 +332,17 @@ class ShopStore:
 
     def restore(self, shop_id: str, name: str, base_version: str, *, admin: bool) -> str:
         """Brings back a menu from the shop's history, as a save (so the menu it replaces is kept too)."""
+        with self.lock:
+            return self._restore(shop_id, name, base_version, admin=admin)
+
+    def _restore(self, shop_id: str, name: str, base_version: str, *, admin: bool) -> str:
         folder, _ = self._find(shop_id)
         if not isinstance(name, str) or not _HISTORY_NAME.fullmatch(name) or not (folder / "history" / name).is_file():
             raise StoreError("There is no such saved version.")
         old = _load(folder / "history" / name)
         edit = {"details": {k: old[k] for k in DETAILS if k in old}, "sections": old.get("sections") or [],
                 "toppings": old.get("toppings") or [], "currency": old.get("currency"), "timezone": old.get("timezone")}
-        return self.save(shop_id, edit, base_version, admin=admin)
+        return self._save(shop_id, edit, base_version, admin=admin)
 
     # --- inside
 
@@ -378,7 +405,7 @@ class ShopStore:
         path.write_bytes(menu_bytes)
         kept = sorted((p for p in history.glob("menu-*.yaml") if _HISTORY_NAME.fullmatch(p.name)), key=lambda p: p.name)
         for old in kept[:-HISTORY_KEPT]:
-            old.unlink()
+            old.unlink(missing_ok=True)
 
 
 def _check_zone(zone: Any) -> None:

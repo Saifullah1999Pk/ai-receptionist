@@ -318,3 +318,72 @@ def test_history_is_written_only_when_the_save_succeeds(tmp_path, monkeypatch):
     with pytest.raises(StoreError, match="try again"):
         store.save("corner_cafe", {**_edit(minimum_order=999), "limits": {"max_quantity_per_item": 5}}, version, admin=True)
     assert _files(tmp_path / "shops" / "corner_cafe") == before  # no history entry, no new limits
+
+
+# --- the re-review: requests now run in threads, so saves may overlap
+
+
+def _at_once(count: int, work) -> list:
+    """Runs ``work(i)`` in ``count`` threads that start together; each result, or the exception it raised."""
+    import threading
+
+    start = threading.Barrier(count)
+    results: list = [None] * count
+
+    def run(i: int) -> None:
+        start.wait()
+        try:
+            results[i] = work(i)
+        except Exception as exc:  # noqa: BLE001 - the test looks at which
+            results[i] = exc
+
+    threads = [threading.Thread(target=run, args=(i,)) for i in range(count)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    return results
+
+
+def test_saves_from_one_version_at_once_keep_one_and_call_the_rest_stale(tmp_path, monkeypatch):
+    import time
+
+    store = _store(tmp_path)
+    store.create("corner_cafe", "Corner Cafe", "PKR", "Asia/Karachi")
+    version = store.save("corner_cafe", _edit(), _draft(store), admin=False)
+    real_check = ShopStore._check
+
+    def slow_check(self, shop_id, staged):  # as a real check can take a moment: the saves overlap
+        time.sleep(0.1)
+        return real_check(self, shop_id, staged)
+
+    monkeypatch.setattr(ShopStore, "_check", slow_check)
+    results = _at_once(4, lambda i: store.save("corner_cafe", _edit(minimum_order=600 + i), version, admin=False))
+    assert sum(isinstance(r, str) for r in results) == 1, results
+    assert sum(isinstance(r, Stale) for r in results) == 3, results
+
+
+def test_a_failed_policies_write_puts_the_menu_back(tmp_path, monkeypatch):
+    import order_agent.shops.store as store_module
+
+    store = _store(tmp_path)
+    store.create("corner_cafe", "Corner Cafe", "PKR", "Asia/Karachi")
+    version = store.save("corner_cafe", _edit(), _draft(store), admin=False)
+    before = _files(tmp_path / "shops" / "corner_cafe")
+    real_replace = store_module.os.replace
+    calls = []
+
+    def failing(src, dst):
+        calls.append(Path(dst).name)
+        if Path(dst).name == "policies.yaml":
+            raise PermissionError("the file is open")
+        if calls.count("menu.yaml") == 2:  # the menu going back: open for a moment too, as on Windows
+            raise PermissionError("the file is open")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(store_module.os, "replace", failing)
+    monkeypatch.setattr(store_module, "REPLACE_TRIES", 2)
+    monkeypatch.setattr(store_module, "REPLACE_WAIT_SECS", 0)
+    with pytest.raises(StoreError, match="try again"):
+        store.save("corner_cafe", {**_edit(minimum_order=999), "limits": {"max_quantity_per_item": 5}}, version, admin=True)
+    assert _files(tmp_path / "shops" / "corner_cafe") == before  # the menu is back, the limits unchanged

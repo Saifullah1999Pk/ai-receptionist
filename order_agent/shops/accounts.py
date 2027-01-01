@@ -1,5 +1,5 @@
 """Sign-ins for the admin panel (spec 021, FR-004, FR-005): the admin from the server's settings, the owners of each shop
-in that shop's ``access.yaml`` as scrypt hashes only. Five wrong passwords pause a user name for 15 minutes.
+in that shop's ``access.yaml`` as scrypt hashes only. Five wrong passwords pause a user name, from one address, for 15 minutes.
 
 No password, hash or stamp is ever logged or returned to a page; a wrong sign-in says nothing about which part was
 wrong.
@@ -13,6 +13,7 @@ import hmac
 import os
 import re
 import secrets
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -85,38 +86,46 @@ class Lockout:
         self.clock = clock
         self._misses: dict[str, list[float]] = {}
         self._paused: dict[str, float] = {}
+        self._lock = threading.Lock()  # sign-ins run in threads
 
     def check(self, user: str, client: str = "-") -> None:
         key = f"{user.lower()}|{client}"
-        until = self._paused.get(key)
-        if until is not None:
-            if self.clock() < until:
-                raise AccountError("Too many wrong passwords: this sign-in is paused for 15 minutes.")
-            self._paused.pop(key, None)
+        with self._lock:
+            until = self._paused.get(key)
+            if until is not None:
+                if self.clock() < until:
+                    raise AccountError("Too many wrong passwords: this sign-in is paused for 15 minutes.")
+                self._paused.pop(key, None)
 
     def miss(self, user: str, client: str = "-") -> None:
         key, now = f"{user.lower()}|{client}", self.clock()
-        recent = [t for t in self._misses.get(key, []) if now - t < PAUSE_SECS] + [now]
-        self._misses[key] = recent
-        if len(recent) >= MISSES:
-            self._paused[key] = now + PAUSE_SECS
-            self._misses.pop(key, None)
+        with self._lock:
+            recent = [t for t in self._misses.get(key, []) if now - t < PAUSE_SECS] + [now]
+            self._misses[key] = recent
+            if len(recent) >= MISSES:
+                self._paused[key] = now + PAUSE_SECS
+                self._misses.pop(key, None)
 
     def clear(self, user: str, client: str = "-") -> None:
-        self._misses.pop(f"{user.lower()}|{client}", None)
+        with self._lock:
+            self._misses.pop(f"{user.lower()}|{client}", None)
 
 
 class Accounts:
     def __init__(self, store: ShopStore, admin_user: str | None, admin_password: str | None,
-                 lockout: Lockout | None = None, stamp_key: str | None = None) -> None:
-        """``stamp_key``: the server's session secret, so stamps cannot be computed without it."""
+                 lockout: Lockout | None = None, *, stamp_key: str) -> None:
+        """``stamp_key``: the server's session secret, so stamps cannot be computed without it. Required: a random
+        key would end every session at each restart."""
         if admin_password is not None and len(admin_password) < MIN_PASSWORD:
             raise ValueError(f"ORDER_AGENT_ADMIN_PASSWORD must have at least {MIN_PASSWORD} characters")
         self.store = store
         self.admin_user = admin_user if admin_user and admin_password else None
         self._admin_password = admin_password if self.admin_user else None
         self.lockout = lockout or Lockout()
-        self._key = (stamp_key or secrets.token_hex(32)).encode("utf-8")
+        if not stamp_key:
+            raise ValueError("a stamp key is needed: the session secret")
+        self._key = stamp_key.encode("utf-8")
+        self._warned: set[str] = set()  # broken owners files already logged: once each, not on every request
 
     # --- the owners' file
 
@@ -147,7 +156,10 @@ class Accounts:
             try:
                 owners = _owners_in(folder / "access.yaml")
             except AccountError as exc:
-                logger.warning(f"Admin panel: the owners of {folder.name!r} are skipped: {exc}")
+                message = f"Admin panel: the owners of {folder.name!r} are skipped: {exc}"
+                if message not in self._warned:
+                    self._warned.add(message)
+                    logger.warning(message)
                 continue
             for owner in owners:
                 found.setdefault(owner["user"].lower(), (folder.name, owner))
@@ -164,18 +176,23 @@ class Accounts:
             raise AccountError(f"A user name must be {USER_LENGTH[0]} to {USER_LENGTH[1]} characters.")
         if not USER.fullmatch(user):
             raise AccountError("A user name may hold only letters, digits, '.', '_' and '-'.")
-        if user.lower() in self._all_owners() or (self.admin_user and user.lower() == self.admin_user.lower()):
+        if self.admin_user and user.lower() == self.admin_user.lower():
             raise AccountError(f"The user name {user!r} is already used.")
         one_time = secrets.token_urlsafe(ONE_TIME_BYTES)
-        self._write(shop_id, [*self._read(shop_id), {"user": user, "hash": hash_password(one_time)}])
+        hashed = hash_password(one_time)  # slow: outside the lock
+        with self.store.lock:  # the check and the write together, so two adds at once cannot both take a name
+            if user.lower() in self._all_owners():
+                raise AccountError(f"The user name {user!r} is already used.")
+            self._write(shop_id, [*self._read(shop_id), {"user": user, "hash": hashed}])
         return one_time
 
     def remove_owner(self, shop_id: str, user: str) -> None:
-        owners = self._read(shop_id)
-        kept = [o for o in owners if o["user"].lower() != str(user).lower()]
-        if len(kept) == len(owners):
-            raise AccountError("There is no such owner.")
-        self._write(shop_id, kept)
+        with self.store.lock:
+            owners = self._read(shop_id)
+            kept = [o for o in owners if o["user"].lower() != str(user).lower()]
+            if len(kept) == len(owners):
+                raise AccountError("There is no such owner.")
+            self._write(shop_id, kept)
 
     # --- signing in
 
@@ -220,10 +237,14 @@ class Accounts:
         found = self._all_owners().get(str(user).lower())
         if found is None or not password_ok(current if isinstance(current, str) else "", found[1]["hash"]):
             raise AccountError("The current password is not right.")
-        shop_id, _ = found
-        owners = [{**o, "hash": hash_password(new)} if o["user"].lower() == user.lower() else o
-                  for o in self._read(shop_id)]
-        self._write(shop_id, owners)
+        shop_id, old = found
+        hashed = hash_password(new)  # slow: outside the lock
+        with self.store.lock:
+            now = self._all_owners().get(str(user).lower())
+            if now is None or now[1]["hash"] != old["hash"]:  # removed, or changed meanwhile
+                raise AccountError("The current password is not right.")
+            owners = [{**o, "hash": hashed} if o["user"].lower() == user.lower() else o for o in self._read(shop_id)]
+            self._write(shop_id, owners)
 
 
 def _owners_in(path: Path) -> list[dict[str, str]]:

@@ -48,6 +48,8 @@ limits are the admin's.
 - A shop folder edited by hand that no longer loads is skipped and named in the admin's list; the others keep working.
 - Back up the shops folder as you would a database: it holds the menus and the owners' password hashes.
 - Five wrong passwords pause a user name for 15 minutes, for the address they came from (others can still sign in).
+- "Too many sign-ins just now" means many sign-ins arrived at once (each is checked slowly on purpose): wait a
+  minute and try again.
 - Signing out removes the cookie from the browser, but a copied cookie stays valid until it expires (12 hours): sessions
   are not stored on the server. Changing the password, removing an owner or changing `ORDER_AGENT_SESSION_SECRET`
   ends every session at once.

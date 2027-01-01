@@ -24,6 +24,8 @@ from order_agent.shops.sessions import SESSION_HOURS, Sessions
 from order_agent.shops.store import ShopStore, Stale, StoreError
 
 SESSION_COOKIE = "ra_admin"
+SIGN_INS_AT_ONCE = 2  # each checks a password slowly on purpose, in a thread
+SIGN_INS_WAITING = 12  # running or waiting; more are answered 429 at once (the re-review)
 PAGE_DIR = Path(__file__).parent / "page" / "admin"
 _FILES = {"admin.js": "text/javascript; charset=utf-8", "admin.css": "text/css; charset=utf-8"}
 MAX_BODY = 256 * 1024  # a whole menu; far above any real one
@@ -46,7 +48,8 @@ class AdminPanel:
         self.standard_policies = Path(standard_policies)
         self._parts: tuple[ShopStore, Accounts, Sessions] | None = None
         # Sign-ins hash slowly on purpose: at most two at once, in threads, so they never hold up calls (the review)
-        self.sign_ins = asyncio.Semaphore(2)
+        self.sign_ins = asyncio.Semaphore(SIGN_INS_AT_ONCE)
+        self.sign_ins_waiting = 0  # beyond SIGN_INS_WAITING a sign-in is told at once to try later, not queued
 
     def parts(self) -> tuple[ShopStore, Accounts, Sessions]:
         if self._parts is None:
@@ -192,8 +195,15 @@ class AdminEndpoint:
             if self.signed_in:
                 status, data, extra = await asyncio.to_thread(self._run, handler, request, accounts, sessions)
             else:
-                async with self.panel.sign_ins:
-                    status, data, extra = await asyncio.to_thread(self._run, handler, request, accounts, sessions)
+                panel = self.panel
+                if panel.sign_ins_waiting >= SIGN_INS_WAITING:
+                    raise _Answer(429, "busy", "Too many sign-ins just now: try again in a minute.")
+                panel.sign_ins_waiting += 1
+                try:
+                    async with panel.sign_ins:
+                        status, data, extra = await asyncio.to_thread(self._run, handler, request, accounts, sessions)
+                finally:
+                    panel.sign_ins_waiting -= 1
         except _Answer as answer:
             await _json(send, answer.status, {"error": answer.error, "message": answer.message})
             return

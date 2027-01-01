@@ -51,3 +51,22 @@ tests, each seen failing first):
 After the fixes: the full suite (3544), the jsdom check of the page (15 steps) and the import-boundary check pass.
 The layer rules were widened twice, each with the reason beside it: the shops layer may log (as the jobs layer does),
 and the thread hand-off uses the standard library (`asyncio`), not a new dependency.
+
+### The re-review (2027-01-01)
+
+The same reviewer checked the fixes: 10 fixed and 3 partly fixed. It also found one important new problem: running
+handlers in threads let requests overlap, so parallel saves from one version all "won" (three changes silently lost),
+and parallel owner adds lost owners. Fixed test first:
+
+- **One lock for every change to the shops folder** (`ShopStore.lock`): saves, restores, new shops, and the owners'
+  writes. It also holds the user name check together with the write, so one name cannot be added twice. The slow
+  password hashing happens outside the lock. Tests run 4 saves from one version at once (one wins, three are stale)
+  and 4 owner adds at once (all kept).
+- **The sign-in queue is capped:** at most 2 sign-ins run and 12 are in hand; any more are answered 429 at once, so a
+  flood cannot make the real admin wait behind it.
+- **The menu going back after a failed policies write** is now an atomic replace with retries too, and tested.
+- `read()` takes the version and the menu from one read; a broken owners file is logged once, not on every request;
+  the stamp key (the session secret) is required; history pruning tolerates a file already gone.
+- **Accepted, not changed:** there is no limit per user name across many addresses, and the in-memory miss counts are
+  not pruned. The one-time passwords are 16 random characters and chosen passwords at least 12, so guessing across
+  addresses stays hopeless; a restart clears the counts.
