@@ -22,6 +22,19 @@ class Messenger(Protocol):
     async def send(self, to: str, text: str) -> Answer: ...   # to: E.164
 ```
 
+What a front-desk job is built with:
+
+```python
+@dataclass(frozen=True)
+class DeskConnectors:
+    calendar: Calendar
+    messenger: Messenger
+    staff_number: str | None   # E.164; None: nothing can be passed to staff
+```
+
+`appointments` sends the staff a note through the messenger when the calendar's answer is `unknown` (spec Story 2
+scenario 6); `staff_handover` sends the patient's question.
+
 ## Stand-ins (same file)
 
 - `MemoryCalendar(appointments=(), blocks=())`: keeps events in memory; `fail_next(status, reason)` for tests.

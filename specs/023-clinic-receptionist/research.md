@@ -66,3 +66,9 @@
   `agent=ai-receptionist`, `doctor`, `service`, `phone`, `status`. An event without a `doctor` property (a block the
   clinic added by hand) makes that time busy for every doctor.
 - **Rationale**: staff can read the calendar as is; the agent can find its own bookings by property.
+
+## Analysis (speckit-analyze, 2027-01-02)
+
+Every FR-001 to FR-022 and SC-001 to SC-006 has a task. Two gaps, fixed in tasks.md and contracts/connectors.md: Story
+2 scenario 6 ("staff are told" when the calendar does not answer) had no task (medium: T008 now sends the staff a
+note through `DeskConnectors`), and the time limit (FR-020) was not named in T007 (low). No constitution conflict.
