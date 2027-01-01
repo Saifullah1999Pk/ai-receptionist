@@ -42,7 +42,7 @@
 | --- | --- |
 | `Identity.role` | `admin` or `owner` |
 | `Identity.shop` | the one shop an owner may see; none for the admin |
-| `Identity.stamp` | first 12 characters of the password hash: a changed password ends the session |
+| `Identity.stamp` | 12 characters of a SHA-256 of the stored hash (the admin's: of the admin password); a token can be read by its holder, so it never holds the hash itself; a changed password ends the session |
 | `Identity.expires` | 12 hours after sign-in |
 
 ## Lockout

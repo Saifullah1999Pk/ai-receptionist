@@ -76,7 +76,7 @@ def test_the_shops_folder_defaults_to_the_setting(tmp_path, monkeypatch):
 
 # --- the store the admin panel edits (T003, T005)
 
-from order_agent.shops.store import ShopStore, StoreError  # noqa: E402
+from order_agent.shops.store import ShopStore, Stale, StoreError  # noqa: E402
 
 SAMPLES = ROOT / "verticals"
 STANDARD = ROOT / "standard" / "policies.yaml"
@@ -198,7 +198,7 @@ def test_a_stale_save_is_refused(tmp_path):
     first = store.save("corner_cafe", _edit(), _draft(store), admin=False)
     store.save("corner_cafe", _edit(name="Corner Cafe 2"), first, admin=False)
     before = _files(tmp_path / "shops" / "corner_cafe")
-    with pytest.raises(StoreError, match="changed"):
+    with pytest.raises(Stale, match="changed"):
         store.save("corner_cafe", _edit(name="Old tab"), first, admin=False)
     assert _files(tmp_path / "shops" / "corner_cafe") == before
 

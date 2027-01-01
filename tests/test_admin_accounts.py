@@ -1,0 +1,109 @@
+"""Spec 021: sign-ins. Passwords only as scrypt hashes, one-time passwords for new owners, a pause after five misses
+(FR-004, FR-005; data-model.md Owner, Lockout)."""
+
+import re
+from pathlib import Path
+
+import pytest
+
+from order_agent.shops.accounts import Accounts, AccountError, Lockout, hash_password, password_ok
+from order_agent.shops.store import ShopStore
+
+ROOT = Path(__file__).resolve().parent.parent
+ADMIN = ("admin", "the-admins-long-password")
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _accounts(tmp_path: Path, clock=None) -> Accounts:
+    store = ShopStore(tmp_path / "shops", ROOT / "verticals", ROOT / "standard" / "policies.yaml")
+    store.create("corner_cafe", "Corner Cafe", "PKR", "Asia/Karachi")
+    store.create("tea_house", "Tea House", "PKR", "Asia/Karachi")
+    return Accounts(store, ADMIN[0], ADMIN[1], lockout=Lockout(clock or Clock()))
+
+
+def test_a_hash_is_scrypt_salted_and_checks_only_the_right_password():
+    stored = hash_password("correct horse battery")
+    assert stored.startswith("scrypt$") and "correct" not in stored
+    assert stored != hash_password("correct horse battery")  # a new salt each time
+    assert password_ok("correct horse battery", stored) and not password_ok("correct horse batterY", stored)
+    assert not password_ok("x", "not-a-hash")
+
+
+def test_a_new_owner_gets_a_one_time_password_and_can_sign_in(tmp_path):
+    accounts = _accounts(tmp_path)
+    one_time = accounts.add_owner("corner_cafe", "sara.k")
+    assert len(one_time) >= 16
+    access = (tmp_path / "shops" / "corner_cafe" / "access.yaml").read_text(encoding="utf-8")
+    assert "sara.k" in access and one_time not in access
+    who = accounts.check("sara.k", one_time)
+    assert who is not None and who.role == "owner" and who.shop == "corner_cafe"
+    assert accounts.owners("corner_cafe") == ["sara.k"]
+
+
+@pytest.mark.parametrize("user, reason", [("ab", "3 to 40"), ("a" * 41, "3 to 40"), ("sara k", "letters"),
+                                          ("admin", "already"), ("../x", "letters")])
+def test_a_bad_or_taken_user_name_is_refused(tmp_path, user, reason):
+    accounts = _accounts(tmp_path)
+    with pytest.raises(AccountError, match=reason):
+        accounts.add_owner("corner_cafe", user)
+
+
+def test_a_user_name_is_unique_across_shops(tmp_path):
+    accounts = _accounts(tmp_path)
+    accounts.add_owner("corner_cafe", "sara.k")
+    with pytest.raises(AccountError, match="already"):
+        accounts.add_owner("tea_house", "Sara.K")
+
+
+def test_a_removed_owner_cannot_sign_in(tmp_path):
+    accounts = _accounts(tmp_path)
+    one_time = accounts.add_owner("corner_cafe", "sara.k")
+    accounts.remove_owner("corner_cafe", "sara.k")
+    assert accounts.check("sara.k", one_time) is None and accounts.owners("corner_cafe") == []
+
+
+def test_the_admin_signs_in_from_the_settings(tmp_path):
+    accounts = _accounts(tmp_path)
+    who = accounts.check(*ADMIN)
+    assert who is not None and who.role == "admin" and who.shop is None
+    assert accounts.check("admin", "wrong") is None
+
+
+def test_five_misses_pause_a_user_name_for_fifteen_minutes(tmp_path):
+    clock = Clock()
+    accounts = _accounts(tmp_path, clock)
+    one_time = accounts.add_owner("corner_cafe", "sara.k")
+    for _ in range(5):
+        assert accounts.check("sara.k", "wrong") is None
+    with pytest.raises(AccountError, match="15 minutes"):
+        accounts.check("sara.k", one_time)  # paused, even with the right password
+    clock.now += 15 * 60 + 1
+    assert accounts.check("sara.k", one_time) is not None
+
+
+def test_an_owner_changes_their_password_and_the_old_stamp_ends(tmp_path):
+    accounts = _accounts(tmp_path)
+    one_time = accounts.add_owner("corner_cafe", "sara.k")
+    before = accounts.check("sara.k", one_time)
+    with pytest.raises(AccountError, match="12"):
+        accounts.change_password("sara.k", one_time, "short")
+    with pytest.raises(AccountError, match="current"):
+        accounts.change_password("sara.k", "not-it", "a-new-long-password")
+    accounts.change_password("sara.k", one_time, "a-new-long-password")
+    after = accounts.check("sara.k", "a-new-long-password")
+    assert after is not None and after.stamp != before.stamp
+    assert accounts.current_stamp("sara.k") == after.stamp and accounts.current_stamp("admin") == accounts.check(*ADMIN).stamp
+
+
+def test_no_admin_setting_means_no_admin(tmp_path):
+    store = ShopStore(tmp_path / "shops", ROOT / "verticals", ROOT / "standard" / "policies.yaml")
+    assert Accounts(store, None, None).check("admin", "") is None
+    with pytest.raises(ValueError, match="12"):
+        Accounts(store, "admin", "short")
