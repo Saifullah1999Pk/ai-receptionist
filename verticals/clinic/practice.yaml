@@ -17,8 +17,9 @@ hours:                      # when the front desk is staffed; the agent answers 
 
 emergency:
   number: "1122"
-  words: [chest pain, can't breathe, cannot breathe, not breathing, unconscious, fainted, bleeding heavily,
-          a lot of blood, heart attack, stroke, seizure, poisoned, overdose, choking, kill myself, suicide]
+  words: [chest pain, can't breathe, cannot breathe, not breathing, trouble breathing, difficulty breathing,
+          short of breath, unconscious, fainted, bleeding heavily, a lot of blood, heart attack, stroke, seizure,
+          poisoned, overdose, choking, kill myself, suicide]
 
 providers:
   - id: ayesha-khan

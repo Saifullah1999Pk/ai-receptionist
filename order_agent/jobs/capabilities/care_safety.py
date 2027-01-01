@@ -23,10 +23,14 @@ from order_agent.model.practice import Practice
 ENFORCES = frozenset({"no-doses", "emergency-line"})
 LINE = "If this is an emergency, call {number} now."
 
-_AMOUNT = r"(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|half\s+a|a\s+half|a|an|quarter\s+of\s+a)"
+# An amount in figures or words ("500", "five hundred", "two hundred and fifty", "half a"): the review of 2027-01-02
+_NUMBER = (r"(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|"
+           r"seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)")
+_AMOUNT = (rf"(?:\d+(?:\.\d+)?|{_NUMBER}(?:[\s-]+(?:and[\s-]+)?{_NUMBER})*|half\s+a|a\s+half|quarter\s+of\s+a|"
+           r"a|an|one\s+and\s+a\s+half)")
 _DOSE = re.compile(rf"\b{_AMOUNT}\s*(?:-\s*)?(?:mg|milligrams?|mcg|micrograms?|ml|millilit(?:re|er)s?|cc|grams?|g\b|"
-                   r"tablets?|tabs?|pills?|capsules?|drops?|teaspoons?|tablespoons?|spoons?|puffs?|sachets?|"
-                   r"injections?|units?|doses?)\b", re.I)
+                   r"tablets?|tabs?|pills?|capsules?|drops?|teaspoons?|tablespoons?|spoons?|puffs?|sachets?|units?)\b",
+                   re.I)
 
 INSTRUCTIONS = """Safety:
 - Never give medical advice, a diagnosis or a medicine dose, and never say whether a symptom is serious. Offer an \
@@ -35,7 +39,8 @@ appointment, or to pass the question to the staff.
 
 
 def _plain(text: str) -> str:
-    return " ".join(re.sub(r"[^a-z0-9' ]", " ", text.lower().replace("\u2019", "'")).split())
+    """Lower case, no apostrophes ("can't", "can’t" and "cant" alike) and no punctuation."""
+    return " ".join(re.sub(r"[^a-z0-9 ]", " ", re.sub(r"['\u2019]", "", text.lower())).split())
 
 
 class CareSafetyCapability:

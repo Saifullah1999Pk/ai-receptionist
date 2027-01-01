@@ -284,3 +284,19 @@ def test_a_head_may_give_only_some_connectors():
     assert appointments.messenger is messenger and staff.staff_number == "+923330000000"
     assert isinstance(appointments.calendar, MemoryCalendar)
     assert registry.create(request, NOW, {}).capabilities[1].calendar is appointments.calendar
+
+
+@pytest.mark.parametrize("sentence", ["Dr Khan's fee is 2050.", "The fee is 1950.", "The fee is 2,100.",
+                                      "The cost is 2099."])
+def test_a_fee_that_looks_like_a_year_is_still_judged(info, sentence):
+    assert info.spoken_text(sentence) == ""
+
+
+def test_a_year_next_to_a_month_is_not_a_fee(info):
+    assert info.spoken_text("The visit on 5 January 2027 costs 3000 PKR.") != ""
+
+
+def test_refused_calls_in_the_report_hold_no_full_number_or_name(info):
+    run(info, "no_such_tool", name="Ali Raza", phone="0300 1234567")
+    [refused] = info.build_report("answered", "", [], NOW, NOW).refused
+    assert refused.arguments == {"name": "(given)", "phone": "****4567"}

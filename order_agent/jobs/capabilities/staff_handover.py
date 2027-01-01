@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from order_agent.controller.tools import ToolOutcome
 from order_agent.controller.toolspecs import ToolSpec
+from order_agent.jobs.capabilities.claims import promises, states
 from order_agent.jobs.capabilities.connectors import Answer, DeskConnectors
 from order_agent.model.phone_numbers import local_form, masked, whatsapp_number
 from order_agent.model.practice import Practice
@@ -38,9 +39,10 @@ staff. If the caller agrees, ask for their name and WhatsApp number and call pas
 - Say someone will call back only after pass_to_staff says it was sent. If it was not, give {name}'s phone number: \
 {phone}."""
 
-_CALL_BACK = re.compile(r"\b(?:call|ring|phone)\s+you\s+back\b|\bget\s+back\s+to\s+you\b|\b(?:passed|sent|forwarded|"
-                        r"given)\b[^.?!]*\b(?:staff|team|question)\b", re.I)
-_OFFER = re.compile(r"n't\b|\b(?:not|no|if|once|when|after|can|could|would|shall|should|want|like|may|might)\b", re.I)
+# claims.py judges each clause (the review of 2027-01-02)
+_CALL_BACK = re.compile(r"\b(?:call|ring|phone)\s+you\s+back\b|\bget\s+back\s+to\s+you\b", re.I)
+_PASSED = re.compile(r"\b(?:passed|sent|forwarded|given)\b", re.I)
+_STAFF = re.compile(r"\b(?:staff|team|question|reception|colleagues?)\b", re.I)
 
 
 @dataclass
@@ -111,15 +113,18 @@ class StaffHandoverCapability:
     # --- the job's questions (registry.py)
 
     def _sent(self) -> bool:
-        return any(r.answer.status == "done" for r in self.requests)
+        """The latest request was sent (a later failed one is not covered by an earlier one)."""
+        return bool(self.requests) and self.requests[-1].answer.status == "done"
 
     def check_sentence(self, sentence: str) -> str | None:
-        if self._sent() or "?" in sentence or _OFFER.search(sentence) or not _CALL_BACK.search(sentence):
+        if self._sent():
             return None
-        return "says someone will call back before the staff's message was sent"
+        if promises(sentence, _CALL_BACK) or states(sentence, _PASSED, near=_STAFF):
+            return "says the question was passed on before the staff's message was sent"
+        return None
 
     def outcome(self) -> str | None:
-        return "passed_on" if self._sent() else None
+        return "passed_on" if any(r.answer.status == "done" for r in self.requests) else None
 
     def report_part(self) -> dict:
         return {"requests": [{"question": r.question, "phone": masked(r.phone),

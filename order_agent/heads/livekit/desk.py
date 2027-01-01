@@ -5,17 +5,23 @@ Both answer as the connector interface says and never raise: Google or Meta sayi
 reason; no answer, a broken connection, or a server error while saving (it may or may not have been saved) is
 ``unknown``. The event layout is research R7: the agent's events carry private extended properties (``agent``,
 ``business``, ``provider``, ``service``, ``phone``, ``patient``, ``status``); any other event in the calendar is the
-business's own block, busy for every provider, unless it is marked free ("transparent"). A cancellation cancels the
-event.
+business's own block, busy for every provider, even when it is marked "Free" (Google's default for all-day events: a
+"Clinic closed" day must block; the review of 2027-01-02). An event whose time cannot be read makes the answer
+``failed``, never free time. A cancellation cancels the event.
 
 ``desk_view`` gives a front-desk call the connectors its settings allow: a business's calendar if its id is in
-``ORDER_AGENT_CALENDARS`` and the key file is there, WhatsApp if the token and phone id are set. The job registry
-fills in the rest with stand-ins (a calendar kept in memory, messages answered "not set up").
+``ORDER_AGENT_CALENDARS`` and the key file is there, else a ``FileCalendar`` in the reports folder (LiveKit runs each
+call in its own process on Linux, so a calendar kept in memory would start empty every call: the review of
+2027-01-02); WhatsApp if the token and phone id are set. The job registry fills in the rest ("not set up").
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
+import os
+import uuid
+from dataclasses import asdict
 from datetime import date, datetime, time
 from pathlib import Path
 from typing import Any
@@ -25,7 +31,7 @@ import aiohttp
 from loguru import logger
 
 from order_agent.config import Settings
-from order_agent.jobs.capabilities.connectors import Answer, Appointment
+from order_agent.jobs.capabilities.connectors import Answer, Appointment, MemoryCalendar
 from order_agent.jobs.registry import FRONT_DESK
 from order_agent.model.phone_numbers import masked
 from order_agent.model.slots import Busy
@@ -35,6 +41,7 @@ GRAPH_API = "https://graph.facebook.com/v21.0"
 SCOPE = "https://www.googleapis.com/auth/calendar.events"
 AGENT = "ai-receptionist"
 HTTP_SECS = 15  # the capability's own wait (answer_seconds) is shorter, and decides
+MAX_PAGES = 10  # of 250 events each: a day's events at most
 
 
 def _credentials(path: Path) -> Any:
@@ -79,13 +86,20 @@ class GoogleCalendar:
     async def _events(self, start: datetime, end: datetime, extra: list[tuple[str, str]]) -> list[dict] | Answer:
         params = [("timeMin", start.isoformat()), ("timeMax", end.isoformat()), ("singleEvents", "true"),
                   ("orderBy", "startTime"), ("maxResults", "250"), *extra]
-        try:
-            status, data = await self._call("GET", "", params=params)
-        except Exception as exc:  # broken connection, timeout, a token that cannot be refreshed
-            return Answer.unknown(f"Google Calendar could not be reached ({type(exc).__name__})")
-        if status != 200 or not isinstance(data, dict):
-            return Answer.failed(f"Google Calendar answered {_reason(data, status)}")
-        return [e for e in data.get("items", []) if isinstance(e, dict) and e.get("status") != "cancelled"]
+        events: list[dict] = []
+        token = None
+        for _ in range(MAX_PAGES):
+            try:
+                status, data = await self._call("GET", "", params=params + ([("pageToken", token)] if token else []))
+            except Exception as exc:  # broken connection, timeout, a token that cannot be refreshed
+                return Answer.unknown(f"Google Calendar could not be reached ({type(exc).__name__})")
+            if status != 200 or not isinstance(data, dict):
+                return Answer.failed(f"Google Calendar answered {_reason(data, status)}")
+            events += [e for e in data.get("items", []) if isinstance(e, dict) and e.get("status") != "cancelled"]
+            token = data.get("nextPageToken")
+            if not token:
+                return events
+        return Answer.failed(f"Google Calendar has more than {MAX_PAGES * 250} events that day")
 
     async def busy(self, start: datetime, end: datetime) -> list[Busy] | Answer:
         events = await self._events(start, end, [])
@@ -93,12 +107,12 @@ class GoogleCalendar:
             return events
         found = []
         for event in events:
-            if event.get("transparency") == "transparent":
-                continue
             span = _span(event, start.tzinfo)
-            if span is None:
-                continue
+            if span is None:  # never taken as free time
+                return Answer.failed(f"an event in Google Calendar could not be read ({event.get('id')!r})")
             private = _private(event)
+            if private.get("agent") == AGENT and event.get("transparency") == "transparent":
+                continue  # one of ours marked free by hand
             ours = private.get("agent") == AGENT
             if ours and private.get("status") == "cancelled":
                 continue
@@ -112,7 +126,8 @@ class GoogleCalendar:
         found = []
         for event in events:
             appointment = _appointment(event, start.tzinfo)
-            if appointment is not None and appointment.phone == phone and appointment.status != "cancelled":
+            if (appointment is not None and appointment.phone == phone and appointment.status != "cancelled"
+                    and start <= appointment.start < end):
                 found.append(appointment)
         return found
 
@@ -153,10 +168,13 @@ def _moment(value: Any, zone: Any) -> datetime | None:
         return None
     try:
         if "dateTime" in value:
-            return datetime.fromisoformat(value["dateTime"]).astimezone(zone)
+            moment = datetime.fromisoformat(value["dateTime"])
+            if moment.tzinfo is None:  # no offset: in the event's own zone (else the day's)
+                moment = moment.replace(tzinfo=ZoneInfo(value["timeZone"]) if value.get("timeZone") else zone)
+            return moment.astimezone(zone)
         if "date" in value:  # an all-day event, in the calendar's day
             return datetime.combine(date.fromisoformat(value["date"]), time(0), zone or ZoneInfo("UTC"))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, KeyError):
         return None
     return None
 
@@ -218,6 +236,57 @@ class WhatsAppMessenger:
         return Answer.failed(f"WhatsApp answered {_reason(data, status)}")
 
 
+class FileCalendar(MemoryCalendar):
+    """The stand-in calendar, kept in a JSON file, for a server with no Google Calendar for a business: each call
+    (its own process on Linux) and a restart see the same bookings. One call at a time (README), so no locking;
+    each write replaces the file whole."""
+
+    def __init__(self, path: Path) -> None:
+        super().__init__()
+        self.path = Path(path)
+        self._ids = (f"file-{uuid.uuid4().hex[:12]}" for _ in iter(int, 1))
+        self._load()
+
+    def _load(self) -> None:
+        try:
+            rows = json.loads(self.path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            rows = []
+        self.events = {}
+        for row in rows:
+            row = {**row, "start": datetime.fromisoformat(row["start"]), "end": datetime.fromisoformat(row["end"])}
+            self.events[row["id"]] = Appointment(**row)
+
+    def _save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        rows = [{**asdict(a), "start": a.start.isoformat(), "end": a.end.isoformat()} for a in self.events.values()]
+        staged = self.path.with_suffix(".tmp")
+        staged.write_text(json.dumps(rows, indent=1), encoding="utf-8")
+        os.replace(staged, self.path)
+
+    async def busy(self, start: datetime, end: datetime) -> list[Busy] | Answer:
+        self._load()
+        return await super().busy(start, end)
+
+    async def find(self, phone: str, start: datetime, end: datetime) -> list[Appointment] | Answer:
+        self._load()
+        return await super().find(phone, start, end)
+
+    async def create(self, appointment: Appointment) -> tuple[Answer, str]:
+        self._load()
+        answer, event_id = await super().create(appointment)
+        if answer.status == "done":
+            self._save()
+        return answer, event_id
+
+    async def update(self, appointment: Appointment) -> Answer:
+        self._load()
+        answer = await super().update(appointment)
+        if answer.status == "done":
+            self._save()
+        return answer
+
+
 # --- which connectors a call gets
 
 _calendars: dict[tuple[str, str], GoogleCalendar] = {}  # one per key file and calendar, for the server's life
@@ -239,6 +308,8 @@ def desk_view(settings: Settings, job_id: str, business_id: str) -> dict[str, An
                              "the calendar kept in memory is used")
         if key in _calendars:
             view["calendar"] = _calendars[key]
+    if "calendar" not in view:
+        view["calendar"] = FileCalendar(Path(settings.reports_dir) / "front-desk" / f"{business_id}.json")
     if settings.whatsapp_token and settings.whatsapp_phone_id:
         view["messenger"] = WhatsAppMessenger(settings.whatsapp_token, settings.whatsapp_phone_id)
         if settings.staff_whatsapp:
@@ -251,9 +322,9 @@ def setup_note(settings: Settings) -> str:
     if settings.calendars and settings.google_key_file:
         calendars = "Google Calendar for " + ", ".join(sorted(settings.calendars))
     elif settings.calendars:
-        calendars = "calendars kept in memory (ORDER_AGENT_GOOGLE_KEY_FILE not set)"
+        calendars = f"calendars kept in {Path(settings.reports_dir).as_posix()}/front-desk/ (ORDER_AGENT_GOOGLE_KEY_FILE not set)"
     else:
-        calendars = "calendars kept in memory (ORDER_AGENT_CALENDARS not set)"
+        calendars = f"calendars kept in {Path(settings.reports_dir).as_posix()}/front-desk/ (ORDER_AGENT_CALENDARS not set)"
     if settings.whatsapp_token and settings.whatsapp_phone_id:
         whatsapp = "WhatsApp set up, " + (f"staff number {masked(settings.staff_whatsapp)}" if settings.staff_whatsapp
                                           else "no staff number: questions cannot be passed on")

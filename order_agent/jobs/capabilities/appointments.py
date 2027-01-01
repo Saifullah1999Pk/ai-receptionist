@@ -30,6 +30,7 @@ from typing import Any, Literal, TypeVar
 from order_agent.controller.tools import ToolOutcome
 from order_agent.controller.toolspecs import ToolSpec
 from order_agent.jobs.capabilities.agreement import is_clear_yes, takes_back
+from order_agent.jobs.capabilities.claims import promises, states
 from order_agent.jobs.capabilities.connectors import Answer, Appointment, DeskConnectors
 from order_agent.model.phone_numbers import local_form, masked, spoken_digits, whatsapp_number
 from order_agent.model.practice import DAY_NAMES, WEEKDAYS, Practice, Provider, Service
@@ -96,26 +97,29 @@ def _specs(word: str) -> tuple[ToolSpec, ...]:
     )
 
 
-# --- what may be said (SC-005)
+# --- what may be said (SC-005; claims.py judges each clause)
 
-_SUBJECT = r"(?:you'?re|you\s+are|your\s+(?:appointment|booking|visit)|it'?s|it\s+is|that'?s|that\s+is|i'?ve|i\s+have|" \
-           r"i\s+just|we'?ve|we\s+have|all\s+(?:done|set)|done)"
-_CLAIMS = {
-    "booked": re.compile(rf"\b{_SUBJECT}\b[^.?!]*\b(?:booked|scheduled)\b", re.I),
-    "moved": re.compile(rf"\b{_SUBJECT}\b[^.?!]*\b(?:moved|rescheduled|changed)\b", re.I),
-    "cancelled": re.compile(rf"\b{_SUBJECT}\b[^.?!]*\bcancell?ed\b", re.I),
-    "confirmed": re.compile(rf"\b{_SUBJECT}\b[^.?!]*\bconfirmed\b", re.I),
-    "sent": re.compile(r"\b(?:sent|messaged|texted)\b[^.?!]*\bwhats\s*app\b|\bwhats\s*app\b[^.?!]*\b(?:sent|on\s+its\s+way)\b",
-                       re.I),
+_DONE = {
+    "booked": re.compile(r"\b(?:booked|scheduled|all\s+set)\b", re.I),
+    "moved": re.compile(r"\b(?:moved|rescheduled|changed)\b", re.I),
+    "cancelled": re.compile(r"\bcancell?ed\b", re.I),
+    "confirmed": re.compile(r"\bconfirmed\b", re.I),
 }
-_NOT_A_CLAIM = re.compile(r"n't\b|\b(?:not|no|nothing|never|cannot|will|'ll|once|when|if|after|before|until|going\s+to|"
-                          r"shall|should|can|could|would|want|yet)\b", re.I)
-# The verb of the change, as the caller says yes to it ("Yes, cancel it."): taken out before the yes is judged
-_AGREE_TO = re.compile(r"\b(?:please\s+)?(?:book|move|cancel|change|confirm|do)\s+(?:it|that|this|them)\b", re.I)
+_SENT = re.compile(r"\b(?:sent|messaged|texted|on\s+its\s+way)\b", re.I)
+_MESSAGE = re.compile(r"\bwhats\s*app\b|\bmessage\b|\btext\b", re.I)
+_WILL_GET = re.compile(r"\b(?:get|receive|expect)\b[^,;.?!]*\b(?:whats\s*app|message|text)\b", re.I)
+# The verb of the change, as the caller says yes to it ("Yes, cancel it."): taken out before the yes is judged, for
+# that change only ("Yes, cancel it." to a new booking is no yes; the review of 2027-01-02)
+_OBJECT = r"(?:\s+(?:it|that|this|them|the\s+appointment|my\s+appointment))?"
+_AGREE_TO = {kind: re.compile(rf"\b(?:please\s+)?(?:{verbs}|do\s+it|go\s+ahead){_OBJECT}\b", re.I) for kind, verbs in
+             (("new", "book"), ("move", "move|change|reschedule"), ("cancel", "cancel"))}
 
 
-def _clear_yes(text: str) -> bool:
-    return is_clear_yes(_AGREE_TO.sub("", text)) or is_clear_yes(text)
+_CHANGE_WORDS = re.compile(r"\b(?:book|move|change|reschedule|cancel)\b", re.I)  # another change, not this one
+
+
+def _agreeing(kind: str, text: str) -> str:
+    return _AGREE_TO[kind].sub("", text)
 
 
 @dataclass
@@ -217,8 +221,10 @@ class AppointmentsCapability:
         if said in ("day after tomorrow", "the day after tomorrow"):
             return today + timedelta(days=2)
         for index, day in enumerate(WEEKDAYS):
-            if said in (day, DAY_NAMES[day].lower(), f"next {DAY_NAMES[day].lower()}", f"this {DAY_NAMES[day].lower()}"):
-                return today + timedelta(days=(index - today.weekday()) % 7)
+            name = DAY_NAMES[day].lower()
+            if said in (day, name, f"this {name}", f"next {name}"):
+                ahead = (index - today.weekday()) % 7
+                return today + timedelta(days=ahead or (7 if said.startswith("next") else 0))
         try:
             return date.fromisoformat(said)
         except ValueError:
@@ -404,11 +410,12 @@ class AppointmentsCapability:
         change = self.change
         if change is None or self.state != "read_back" or not change.heard:
             return
+        words = _agreeing(change.kind, text)
         if change.yes:
-            if takes_back(_AGREE_TO.sub("", text)):
+            if takes_back(words) or _CHANGE_WORDS.search(words):
                 change.yes = False
             return
-        change.yes = _clear_yes(text)
+        change.yes = is_clear_yes(words) and not _CHANGE_WORDS.search(words)
 
     # --- saving
 
@@ -434,8 +441,12 @@ class AppointmentsCapability:
     async def _save_change(self, change: Change) -> ToolOutcome:
         if change.kind in ("new", "move"):
             busy = await self._busy(change.after.start.astimezone(self.practice.zone).date())
-            if isinstance(busy, Answer):
-                return await self._unconfirmed(change, busy)
+            if isinstance(busy, Answer):  # nothing was written: the caller may try again (the review of 2027-01-02)
+                change.yes = False
+                verb = {"new": "booked", "move": "moved"}[change.kind]
+                return ToolOutcome(False, f"The calendar did not answer when the time was checked again, so it is not "
+                                          f"{verb}. Tell the caller; offer to try again (read back and ask again), or to "
+                                          "pass it to the staff.")
             if change.before is not None:  # its own time is not in the way of a move
                 busy = [b for b in busy if b != change.before.busy()]
             reason = why_not(self.practice, change.after.provider_id, change.after.service_id, change.after.start, busy,
@@ -469,7 +480,6 @@ class AppointmentsCapability:
         done = {"new": "Booked", "move": "Moved", "cancel": "Cancelled"}[change.kind]
         text = f"{done} in the calendar: {self.describe(saved)}."
         if message.status == "done":
-            self._claims_true.add("sent")
             text += " A WhatsApp message was sent to the caller."
         else:
             text += f" The WhatsApp message could not be sent ({message.reason}): tell the caller."
@@ -535,6 +545,9 @@ class AppointmentsCapability:
         if found is None:
             return ToolOutcome(False, "That is not a booking find_booking gave in this call. Use find_booking with the "
                                       "caller's number and the date first.")
+        if found.status == "cancelled":
+            return ToolOutcome(False, "That booking was cancelled in this call; it cannot be changed or confirmed. A new "
+                                      "appointment needs free_times and prepare_booking.")
         return found
 
     async def _prepare_move(self, arguments: Mapping) -> ToolOutcome:
@@ -586,12 +599,17 @@ class AppointmentsCapability:
 
     # --- the job's questions (registry.py)
 
+    def _message_sent(self) -> bool:
+        """The latest message's answer was "sent" (a later failed one is not covered by an earlier one)."""
+        messages = [r.message for r in self.records if r.message is not None]
+        return bool(messages) and messages[-1].status == "done"
+
     def check_sentence(self, sentence: str) -> str | None:
-        if "?" in sentence or _NOT_A_CLAIM.search(sentence):
-            return None
-        for claim, pattern in _CLAIMS.items():
-            if claim not in self._claims_true and pattern.search(sentence):
-                return f"says {claim} before the calendar or WhatsApp said so"
+        for claim, verb in _DONE.items():
+            if claim not in self._claims_true and states(sentence, verb):
+                return f"says {claim} before the calendar said so"
+        if not self._message_sent() and (states(sentence, _SENT, near=_MESSAGE) or promises(sentence, _WILL_GET)):
+            return "says a WhatsApp message was sent before WhatsApp accepted it"
         return None
 
     def busy_reason(self) -> str | None:

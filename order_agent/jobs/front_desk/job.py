@@ -35,6 +35,7 @@ from order_agent.jobs.front_desk.report import (ANSWERED, DROPPED, OUTCOME_ORDER
                                                 RefusedCall, caller_transcript, result_message, summarise)
 from order_agent.jobs.help_line.tools import is_agents_goodbye, says_goodbye
 from order_agent.jobs.talk_to_order.job import CURRENCY_WORDS
+from order_agent.model.phone_numbers import masked
 from order_agent.model.practice import DAY_NAMES, WEEKDAYS, Business
 from order_agent.model.report import TranscriptLine
 
@@ -70,7 +71,8 @@ Now it is {now} at {name} ({zone}). {desk}
 How you speak:
 - One or two short, plain sentences at a time. No lists, symbols or markdown.
 - Say amounts in {currency_words}: "2000 {currency}" is said "2000 {currency_words}".
-- Say dates with the weekday ("Tuesday the 5th") and times as people do ("eleven thirty in the morning").
+- Say dates with the weekday ("Tuesday the 5th") and times as people do ("eleven thirty in the morning"), except \
+the words a tool tells you to say exactly (a read-back): say those as written.
 - You are an automated assistant. Never claim to be a person, a nurse or a {word}.
 - The call lasts at most {minutes} minutes.
 
@@ -85,6 +87,16 @@ it out loud before you call end_call."""
 
 _MORE = {"appointments": ", and booking, moving, cancelling and confirming appointments",
          "staff_handover": ", and passing questions to the staff"}
+
+
+def _masked(arguments: Mapping | None) -> dict:
+    """A refused call's arguments for the report, with no caller's name or full number in them."""
+    found = dict(arguments or {})
+    if found.get("name"):
+        found["name"] = "(given)"
+    if found.get("phone"):
+        found["phone"] = masked(re.sub(r"\D", "", str(found["phone"])) or "????")
+    return found
 
 
 def _now_text(moment: datetime) -> str:
@@ -261,7 +273,7 @@ class FrontDeskJob(Job):
     async def dispatch(self, tool: str, arguments: Mapping | None) -> ToolOutcome:
         outcome = await self._dispatch(tool, arguments)
         if not outcome.ok:
-            self.refused.append(RefusedCall(tool=tool, arguments=dict(arguments or {}), message=outcome.message))
+            self.refused.append(RefusedCall(tool=tool, arguments=_masked(arguments), message=outcome.message))
         return outcome
 
     async def _dispatch(self, tool: str, arguments: Mapping | None) -> ToolOutcome:

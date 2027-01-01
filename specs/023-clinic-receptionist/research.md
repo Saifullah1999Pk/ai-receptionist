@@ -109,3 +109,34 @@ blocked. What was said (synthetic caller; the clinic's clock was Saturday 2 Janu
 The report: one new booking (Monday 4 January 10:00, the calendar's answer `done`), the message `failed` ("WhatsApp
 is not set up on this server"), one emergency line (the agent gave 1122 itself, so none was put in front). One call is
 a smoke test, not a score: the live check with Google Calendar and WhatsApp (SC-001) waits for the test accounts.
+
+## The review (2027-01-02)
+
+An independent review of 4f1c918..fdda12b found 8 important and 7 minor problems; all fixed test-first (the fixes'
+tests are marked "the review of 2027-01-02"):
+
+1. False "booked/confirmed/sent" claims got through when the sentence had a "?" anywhere or a "will/can/when" after
+   the claim ("You're booked, anything else?"). Now `capabilities/claims.py` judges each clause: a state claim is kept
+   only if its own clause is a question or has a negation or modal before the verb, or a condition comes before it; a
+   promise ("you'll get a WhatsApp") only if a question, a negation, a condition or the agent's own offer comes first.
+   "Sent" follows the latest message's answer.
+2. "They can call you back" got through after a failed request (and an earlier sent request covered a later failed
+   one). Now judged per clause, by the latest request.
+3. "Change it."/"Cancel it." counted as a yes to a new booking, and did not take a yes back. Now only the change's own
+   verb is taken out before the yes is judged, and any other change verb takes it back.
+4. A booking cancelled in the call could still be confirmed or moved. Now refused.
+5. Fees from 1900 to 2100 ("The fee is 2050.") were read as years. Now a year only after a month, "year" or "in".
+6. Doses in words ("five hundred milligrams", "twelve tablets") were spoken. Now read in words too ("a dose" and "an
+   injection" are not doses).
+7. A "Free" event (Google's default for all-day events) blocked nothing. Now the business's own events are busy
+   whatever they show.
+8. On Linux, LiveKit runs each call in its own process, so the stand-in calendar started empty every call. Now, with no
+   Google Calendar, the server keeps it in `reports/front-desk/<id>.json`.
+9. "cant breathe" (no apostrophe), "trouble breathing", "short of breath": now emergencies.
+10. "Sorry, it's already booked, but 11:00 is free." was dropped: "it's already" is a taken time, not a claim.
+11. The prompt's "say times as people do" could fight "say the read-back exactly": the read-back is now exempt.
+12. The Google client read one page only, took an unreadable event as free, and read an offset-less time in the
+    server's zone; `find` did not check the day. All fixed.
+13. A re-check with no answer wrote nothing, yet locked the call as unknown: now "not booked, may be tried again".
+14. "next Monday" said on a Monday was today: now a week later.
+15. Refused calls in the report kept full names and numbers: now masked.

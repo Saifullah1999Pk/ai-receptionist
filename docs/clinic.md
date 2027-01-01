@@ -12,13 +12,15 @@ same code. See [verticals/README.md](../verticals/README.md) for the folder and 
 
 ## Without any accounts
 
-Nothing below is needed to try it. Without the settings, each business's calendar is kept in the server's memory
-(until it restarts) and every WhatsApp message is reported as not sent, truthfully: the agent says so. The start-up
-log says which is in use:
+Nothing below is needed to try it. Without the settings, each business's calendar is kept in a file on the server,
+`reports/front-desk/<business id>.json` (ignored by git; it holds the made-up callers' names and numbers), and every
+WhatsApp message is reported as not sent, truthfully: the agent says so. The start-up log says which is in use:
 
 ```
-Front desk: calendars kept in memory (ORDER_AGENT_CALENDARS not set); WhatsApp not set up: messages are reported as not sent
+Front desk: calendars kept in reports/front-desk/ (ORDER_AGENT_CALENDARS not set); WhatsApp not set up: messages are reported as not sent
 ```
+
+The scripted text mode below keeps its calendar in memory for that one run.
 
 Start the LiveKit head as a test agent (never as `order-agent`, the server's), open the call page, and choose "Call a
 business's front desk" and Shifa Family Clinic. Or, with no browser, a scripted call in text mode:
@@ -45,7 +47,8 @@ uv run python livekit_textsim.py --job front_desk --choice demo_clinic --out /tm
    ```
 
 The agent's bookings appear as events named "provider: service: caller". Anything else you put in that calendar (a
-lunch break, a holiday) is busy time for every provider, unless the event is marked "Free".
+lunch break, a holiday, "Dr Khan on leave") is busy time for every provider, even if Google shows it as "Free" (all-day
+events are, by default). Delete an event to free its time.
 
 ## WhatsApp (Meta's free test number)
 

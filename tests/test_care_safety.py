@@ -161,3 +161,44 @@ def test_in_the_job_the_emergency_line_comes_first_even_when_the_sentence_is_dro
     assert report.parts["care_safety"] == {"emergency_lines": 2}
     assert report.blocked_sentences == ["Give her 300 mg of aspirin."]
     assert "tell them at once to call 1122" in job.instructions()
+
+
+# --- the review of 2027-01-02
+
+
+@pytest.mark.parametrize("sentence", [
+    "Give him five hundred milligrams of paracetamol.", "Take twelve tablets a day.", "Fifteen ml every six hours.",
+    "Twenty milligrams is usual.", "Two hundred and fifty mg twice a day.",
+])
+def test_doses_in_words_are_not_said(sentence):
+    assert build("care_safety").check_sentence(sentence) is not None
+
+
+@pytest.mark.parametrize("sentence", ["I can't tell you a dose, but the staff can help.",
+                                      "A child vaccination is an injection, and it takes 15 minutes."])
+def test_talk_about_doses_that_gives_none_is_said(sentence):
+    assert build("care_safety").check_sentence(sentence) is None
+
+
+@pytest.mark.parametrize("line", ["my father cant breathe", "she has trouble breathing", "he is short of breath"])
+def test_breathing_in_other_words_is_an_emergency(line):
+    safety = build("care_safety")
+    safety.heard(line)
+    assert safety.reply_prefix("I'm sorry.") == LINE
+
+
+@pytest.mark.parametrize("sentence", [
+    "I've passed your question to the staff, and they can call you back today.",
+    "I've sent your question to the team; someone may ring you back.",
+])
+def test_passed_on_claims_the_review_found_are_not_said_before_they_are_true(sentence):
+    assert build("staff_handover").check_sentence(sentence) is not None
+
+
+def test_after_a_failed_second_request_no_call_back_is_claimed():
+    messenger = MemoryMessenger()
+    staff = build("staff_handover", messenger)
+    run(staff, "pass_to_staff", name="Sana", phone="03217654321", question="First?")
+    messenger.fail_next("failed", "not on the list")
+    run(staff, "pass_to_staff", name="Sana", phone="03217654321", question="Second?")
+    assert staff.check_sentence("Someone will call you back about that too.") is not None

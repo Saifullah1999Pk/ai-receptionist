@@ -301,16 +301,6 @@ def test_a_save_the_calendar_does_not_answer_is_never_said_as_booked_and_the_sta
     assert not desk.run("save").ok  # never retried
 
 
-def test_a_recheck_the_calendar_does_not_answer_is_unconfirmed_too():
-    desk = Desk()
-    desk.cap.answer_seconds = 0.05
-    prepared_and_agreed(desk)
-    desk.calendar.hang_next()  # the save's first call: the re-check
-    answer = desk.run("save")
-    assert not answer.ok and "could not confirm" in answer.message and desk.cap.outcome() == "unconfirmed"
-    assert desk.calendar.events == {} and [to for to, _ in desk.messenger.sent] == [STAFF]
-
-
 # --- the message (FR-014, FR-015)
 
 
@@ -495,3 +485,99 @@ def test_a_move_and_a_new_booking_in_one_call():
     assert desk.agree().ok
     assert desk.book(start="2027-01-07T11:00").ok  # a move is not a new booking (FR-011)
     assert len(desk.calendar.events) == 2
+
+
+# --- the review of 2027-01-02
+
+
+@pytest.mark.parametrize("sentence", [
+    "You're booked for Monday at 10:00, anything else?",
+    "Your appointment is booked, and you will get a WhatsApp message shortly.",
+    "Perfect, you're booked for Monday, you can expect a WhatsApp soon.",
+    "Booked for Monday at 10:00 with Dr Khan.",
+    "Your appointment is now confirmed for when you arrive Monday.",
+    "Your booking is all set for Monday.",
+    "You'll get a WhatsApp message with the details.",
+])
+def test_claims_the_review_found_are_not_said_before_they_are_true(sentence):
+    assert Desk().cap.check_sentence(sentence) is not None
+
+
+@pytest.mark.parametrize("sentence", [
+    "Sorry, it's already booked, but 11:00 is free.",
+    "Once it's booked, you'll get a WhatsApp message.",
+    "If you say yes, you'll be booked for Monday.",
+])
+def test_plain_facts_and_promises_after_a_condition_are_said(sentence):
+    assert Desk().cap.check_sentence(sentence) is None
+
+
+def test_after_a_booking_whose_message_failed_no_message_is_promised():
+    desk = Desk(messenger=NoMessenger())
+    desk.book()
+    assert desk.cap.check_sentence("You're booked.") is None
+    assert desk.cap.check_sentence("You'll get a WhatsApp message shortly.") is not None
+
+
+@pytest.mark.parametrize("line", ["Cancel it.", "Change it.", "Change that.", "Move it."])
+def test_a_yes_to_a_new_booking_is_taken_back_by_another_verb(line):
+    desk = Desk()
+    desk.run("prepare_booking", service="consultation", provider="Dr Khan", start="2027-01-05T11:00", name="Ali",
+             phone="03001234567")
+    desk.run("read_back")
+    desk.cap.said(desk.cap.read_back_text)
+    desk.cap.heard("Yes.")
+    desk.cap.heard(line)
+    assert not desk.run("save").ok
+
+
+@pytest.mark.parametrize("line", ["Yes, change it.", "Yes, cancel it.", "Okay, change that."])
+def test_another_verb_is_not_a_yes_to_a_new_booking(line):
+    desk = Desk()
+    desk.run("prepare_booking", service="consultation", provider="Dr Khan", start="2027-01-05T11:00", name="Ali",
+             phone="03001234567")
+    desk.run("read_back")
+    desk.cap.said(desk.cap.read_back_text)
+    desk.cap.heard(line)
+    assert not desk.run("save").ok
+
+
+def test_a_yes_to_a_cancellation_said_twice_still_counts():
+    desk = with_booking()
+    desk.run("find_booking", phone="03001234567", date="2027-01-05")
+    desk.run("prepare_cancel", booking="evt-1")
+    desk.run("read_back")
+    desk.cap.said(desk.cap.read_back_text)
+    desk.cap.heard("Yes.")
+    desk.cap.heard("Yes, cancel it.")
+    assert desk.run("save").ok
+
+
+@pytest.mark.parametrize("tool, arguments", [("confirm_booking", {"booking": "evt-1"}),
+                                             ("prepare_move", {"booking": "evt-1", "start": "2027-01-06T12:00"})])
+def test_a_booking_cancelled_in_this_call_cannot_be_confirmed_or_moved(tool, arguments):
+    desk = with_booking()
+    desk.run("find_booking", phone="03001234567", date="2027-01-05")
+    desk.run("prepare_cancel", booking="evt-1")
+    assert desk.agree().ok
+    answer = desk.run(tool, **arguments)
+    assert not answer.ok and "cancelled" in answer.message
+    assert desk.calendar.events["evt-1"].status == "cancelled"
+
+
+def test_a_recheck_the_calendar_does_not_answer_saves_nothing_and_may_be_tried_again():
+    """The review of 2027-01-02: nothing was written, so it is not 'unknown'; the caller may try again."""
+    desk = Desk()
+    desk.cap.answer_seconds = 0.05
+    prepared_and_agreed(desk)
+    desk.calendar.hang_next()
+    answer = desk.run("save")
+    assert not answer.ok and "not booked" in answer.message and desk.cap.outcome() is None
+    assert desk.messenger.sent == []
+    assert desk.agree().ok and len(desk.calendar.events) == 1
+
+
+def test_next_monday_said_on_a_monday_is_a_week_later():
+    desk = Desk()  # Monday 4 January
+    assert "Monday 11 January" in desk.run("free_times", service="consultation", date="next Monday").message
+    assert "Monday 4 January" in desk.run("free_times", service="consultation", date="Monday").message

@@ -30,6 +30,12 @@ def _clock_in_words(text: str) -> bool:
     return len(words) >= 2 and words[0] in _HOUR_WORDS and " ".join(words[1:]) in _MINUTE_WORDS
 
 
+_MONTHS = "january february march april may june july august september october november december"
+# A year is a year only after a month, "year" or "in" ("5 January 2027", "in 2027"): 2050 alone in a money sentence is
+# money (the review of 2027-01-02)
+_BEFORE_A_YEAR = re.compile(rf"\b(?:{'|'.join(_MONTHS.split())}|year|in)\s*,?\s*$", re.I)
+
+
 def _value(text: str) -> Decimal | None:
     found = amounts_in(text)
     return max(found) if found else None
@@ -53,6 +59,7 @@ class MoneyGuard:
             after = lowered[at + len(text):] if at >= 0 else ""
             before = lowered[:at] if at >= 0 else ""
             next_to_currency = bool(re.match(rf"\s*{_CURRENCY}(?!\w)", after) or re.search(rf"{_CURRENCY}\s*$", before))
-            if next_to_currency or (value >= 100 and not _clock_in_words(text) and not 1900 <= value <= 2100):
+            year = 1900 <= value <= 2100 and text.isdigit() and bool(_BEFORE_A_YEAR.search(before))
+            if next_to_currency or (value >= 100 and not _clock_in_words(text) and not year):
                 return f"an amount that is not a fee ({text})"
         return None

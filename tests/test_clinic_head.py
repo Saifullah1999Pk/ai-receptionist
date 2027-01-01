@@ -10,7 +10,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 
 from order_agent.config import Settings, load_settings
-from order_agent.heads.livekit.desk import GoogleCalendar, WhatsAppMessenger, desk_view
+from order_agent.heads.livekit.desk import FileCalendar, GoogleCalendar, WhatsAppMessenger, desk_view
 from order_agent.jobs.capabilities.connectors import Answer, Appointment
 from order_agent.model.slots import Busy
 
@@ -54,6 +54,13 @@ async def google():
         if state["status"] != 200:
             return web.json_response({"error": {"message": "Rate Limit Exceeded"}}, status=state["status"])
         if request.method == "GET":
+            pages = state.get("pages")
+            if pages:  # one page per request, with the token of the next
+                token = request.query.get("pageToken", "0")
+                page = {"items": pages[int(token)]}
+                if int(token) + 1 < len(pages):
+                    page["nextPageToken"] = str(int(token) + 1)
+                return web.json_response(page)
             return web.json_response({"items": state["events"]})
         if request.method == "POST":
             return web.json_response({"id": "evt-new", **(await request.json())})
@@ -77,11 +84,14 @@ async def test_busy_reads_our_bookings_and_the_clinics_own_blocks(google):
     google["events"] = [
         event("e1", "2027-01-05T11:00:00+05:00", "2027-01-05T11:20:00+05:00", OURS),
         event("e2", "2027-01-05T06:00:00Z", "2027-01-05T07:00:00Z"),  # added by hand: 11:00-12:00 in Karachi
-        event("e3", "2027-01-05T13:00:00+05:00", "2027-01-05T14:00:00+05:00", transparency="transparent"),  # "free"
-        {"id": "e4", "status": "confirmed", "start": {"date": "2027-01-06"}, "end": {"date": "2027-01-07"}},  # all day
+        # marked "Free" (all-day events are, by default): still the business's own block (the review of 2027-01-02)
+        event("e3", "2027-01-05T13:00:00+05:00", "2027-01-05T14:00:00+05:00", transparency="transparent"),
+        {"id": "e4", "status": "confirmed", "start": {"date": "2027-01-06"}, "end": {"date": "2027-01-07"},
+         "transparency": "transparent"},  # all day: "Clinic closed"
     ]
     busy = await calendar(google).busy(ELEVEN.replace(hour=0), ELEVEN.replace(hour=0) + timedelta(days=2))
     assert busy == [Busy(ELEVEN, ELEVEN + timedelta(minutes=20), "ayesha-khan"), Busy(ELEVEN, ELEVEN + timedelta(hours=1), ""),
+                    Busy(ELEVEN.replace(hour=13), ELEVEN.replace(hour=14), ""),
                     Busy(datetime(2027, 1, 6, tzinfo=KARACHI), datetime(2027, 1, 7, tzinfo=KARACHI), "")]
     method, path, query, auth, _ = google["requests"][0]
     assert (method, path, auth) == ("GET", "/calendars/clinic@group.calendar.google.com/events", "Bearer test-token")
@@ -181,15 +191,17 @@ def test_settings_read_the_front_desk_keys(monkeypatch):
     assert "secret" not in repr(settings)
 
 
-def test_no_settings_give_no_real_connectors():
-    assert desk_view(Settings(), "front_desk", "demo_clinic") == {}
+def test_no_settings_give_the_calendar_kept_in_a_file(tmp_path):
+    view = desk_view(Settings(reports_dir=tmp_path), "front_desk", "demo_clinic")
+    assert set(view) == {"calendar"} and isinstance(view["calendar"], FileCalendar)
+    assert view["calendar"].path == tmp_path / "front-desk" / "demo_clinic.json"
     assert desk_view(Settings(), "talk_to_order", "demo_pizza") is None
 
 
-def test_whatsapp_alone_gives_the_messenger_and_the_staff_number():
-    view = desk_view(Settings(whatsapp_token="t", whatsapp_phone_id="1", staff_whatsapp="+923330000000"),
-                     "front_desk", "demo_clinic")
-    assert set(view) == {"messenger", "staff_number"} and isinstance(view["messenger"], WhatsAppMessenger)
+def test_whatsapp_gives_the_messenger_and_the_staff_number(tmp_path):
+    view = desk_view(Settings(reports_dir=tmp_path, whatsapp_token="t", whatsapp_phone_id="1",
+                              staff_whatsapp="+923330000000"), "front_desk", "demo_clinic")
+    assert set(view) == {"calendar", "messenger", "staff_number"} and isinstance(view["messenger"], WhatsAppMessenger)
 
 
 def test_a_calendar_is_given_only_to_its_business(tmp_path, monkeypatch):
@@ -200,20 +212,66 @@ def test_a_calendar_is_given_only_to_its_business(tmp_path, monkeypatch):
     view = desk_view(settings, "front_desk", "demo_clinic")
     assert isinstance(view["calendar"], GoogleCalendar) and view["calendar"].calendar_id == "abc"
     assert desk_view(settings, "front_desk", "demo_clinic")["calendar"] is view["calendar"]  # one per business
-    assert desk_view(settings, "front_desk", "test_dentist") == {}
+    assert isinstance(desk_view(settings.model_copy(update={"reports_dir": tmp_path}), "front_desk", "test_dentist")[
+        "calendar"], FileCalendar)
 
 
-def test_a_missing_key_file_is_logged_and_the_memory_calendar_used(tmp_path):
-    settings = Settings(google_key_file=tmp_path / "missing.json", calendars={"demo_clinic": "abc"})
-    assert desk_view(settings, "front_desk", "demo_clinic") == {}
+def test_a_missing_key_file_is_logged_and_the_file_calendar_used(tmp_path):
+    settings = Settings(reports_dir=tmp_path, google_key_file=tmp_path / "missing.json", calendars={"demo_clinic": "abc"})
+    assert isinstance(desk_view(settings, "front_desk", "demo_clinic")["calendar"], FileCalendar)
 
 
 def test_the_start_says_what_the_front_desk_is_connected_to():
     from order_agent.heads.livekit.desk import setup_note
 
-    assert setup_note(Settings()) == ("Front desk: calendars kept in memory (ORDER_AGENT_CALENDARS not set); WhatsApp "
-                                      "not set up: messages are reported as not sent")
+    assert setup_note(Settings()) == ("Front desk: calendars kept in reports/front-desk/ (ORDER_AGENT_CALENDARS not set); "
+                                      "WhatsApp not set up: messages are reported as not sent")
     note = setup_note(Settings(google_key_file="k.json", calendars={"demo_clinic": "abc"}, whatsapp_token="t",
                                whatsapp_phone_id="1", staff_whatsapp="+923330000000"))
     assert note == "Front desk: Google Calendar for demo_clinic; WhatsApp set up, staff number ****0000"
     assert "secret" not in setup_note(Settings(whatsapp_token="secret", whatsapp_phone_id="1"))
+
+
+# --- the review of 2027-01-02
+
+
+async def test_busy_reads_every_page(google):
+    google["pages"] = [[event("e1", "2027-01-05T10:00:00+05:00", "2027-01-05T10:20:00+05:00", OURS)],
+                       [event("e2", "2027-01-05T12:00:00+05:00", "2027-01-05T12:30:00+05:00")]]
+    busy = await calendar(google).busy(ELEVEN.replace(hour=0), ELEVEN.replace(hour=23))
+    assert [b.start.hour for b in busy] == [10, 12] and google["requests"][1][2]["pageToken"] == "1"
+
+
+async def test_an_event_whose_time_cannot_be_read_makes_the_calendar_unusable_not_free(google):
+    google["events"] = [{"id": "e1", "status": "confirmed", "start": {"dateTime": "tuesday"}, "end": {}}]
+    answer = await calendar(google).busy(ELEVEN.replace(hour=0), ELEVEN.replace(hour=23))
+    assert isinstance(answer, Answer) and answer.status == "failed" and "could not be read" in answer.reason
+
+
+async def test_a_time_without_an_offset_is_in_the_events_own_zone(google):
+    google["events"] = [{"id": "e1", "status": "confirmed", "start": {"dateTime": "2027-01-05T11:00:00",
+                                                                       "timeZone": "Asia/Karachi"},
+                         "end": {"dateTime": "2027-01-05T12:00:00", "timeZone": "Asia/Karachi"}}]
+    [busy] = await calendar(google).busy(ELEVEN.replace(hour=0), ELEVEN.replace(hour=23))
+    assert busy.start == ELEVEN
+
+
+async def test_find_keeps_only_bookings_that_start_in_the_day(google):
+    google["events"] = [event("e1", "2027-01-04T23:50:00+05:00", "2027-01-05T00:10:00+05:00", OURS),
+                        event("e2", "2027-01-05T11:00:00+05:00", "2027-01-05T11:20:00+05:00", OURS)]
+    found = await calendar(google).find("+923001234567", ELEVEN.replace(hour=0), ELEVEN.replace(hour=23, minute=59))
+    assert [a.id for a in found] == ["e2"]
+
+
+async def test_a_calendar_in_a_file_is_shared_by_every_calls_process(tmp_path):
+    path = tmp_path / "front-desk" / "demo_clinic.json"
+    first, second = FileCalendar(path), FileCalendar(path)  # two calls, as on Linux: two processes
+    answer, event_id = await first.create(booking())
+    assert answer == Answer.done()
+    [found] = await second.find("+923001234567", ELEVEN.replace(hour=0), ELEVEN.replace(hour=23))
+    assert found.id == event_id and found.start == ELEVEN
+    assert await second.update(found.with_status("cancelled")) == Answer.done()
+    assert await first.busy(ELEVEN.replace(hour=0), ELEVEN.replace(hour=23)) == []
+    assert FileCalendar(path).events[event_id].status == "cancelled"  # after a restart too
+    _, other_id = await FileCalendar(path).create(booking())
+    assert other_id != event_id
