@@ -231,3 +231,7 @@ def test_ten_units_and_a_tablet_are_doses():
 ])
 def test_a_call_back_promise_with_a_time_is_still_a_promise(sentence):
     assert build("staff_handover").check_sentence(sentence) is not None
+
+
+def test_before_its_too_late_does_not_excuse_a_call_back_promise():
+    assert build("staff_handover").check_sentence("The staff will call you back before it's too late.") is not None

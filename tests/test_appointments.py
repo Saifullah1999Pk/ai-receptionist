@@ -629,3 +629,45 @@ def test_claims_the_second_re_review_found_are_not_said_before_they_are_true(sen
 ])
 def test_taken_times_and_staff_messages_are_still_said(sentence):
     assert Desk().cap.check_sentence(sentence) is None
+
+
+# --- the third re-review of 2027-01-02
+
+
+@pytest.mark.parametrize("sentence", [
+    "We're fully booked on Tuesday, but Wednesday has times.", "I'm afraid we're fully booked that day.",
+    "Sorry, we're all booked up on Monday.", "Sorry, the time you wanted is already booked.",
+    "I'm afraid the 11:00 you asked for has just been booked by someone else.", "I see Tuesday is fully booked.",
+    "I've sent the question on for you.", "I've messaged the staff for you.",
+    "Let me know if your plans have changed.", "You've confirmed your number is 0 3 0 0, 1 2 3, 4 5 6 7.",
+])
+def test_true_sentences_the_third_re_review_found_are_said(sentence):
+    assert Desk().cap.check_sentence(sentence) is None
+
+
+@pytest.mark.parametrize("sentence", [
+    "The 11:00 slot is now booked for you.", "A general consultation with Dr Khan is booked for Tuesday at 11:00.",
+    "General consultation with Dr Ayesha Khan on Tuesday at 11:00 is booked for Ali Raza.",
+    "Ali Raza is booked in with Dr Khan on Tuesday.", "Dr Khan is booked for you on Tuesday at 11:00.",
+    "Tuesday at 11:00 is confirmed.",
+])
+def test_claims_about_the_booking_in_other_words_are_claims(sentence):
+    assert Desk().cap.check_sentence(sentence) is not None
+
+
+def test_after_a_move_or_a_confirmation_the_caller_is_booked():
+    desk = with_booking()
+    desk.run("find_booking", phone="03001234567", date="2027-01-05")
+    desk.run("prepare_move", booking="evt-1", start="2027-01-05T11:40")
+    desk.agree()
+    assert desk.cap.check_sentence("You're now booked for Tuesday at 11:40.") is None
+    desk = with_booking()
+    desk.run("find_booking", phone="03001234567", date="2027-01-05")
+    desk.run("confirm_booking", booking="evt-1")
+    assert desk.cap.check_sentence("You're all set for 11:00 on Tuesday.") is None
+
+
+@pytest.mark.parametrize("sentence", ["Dr Khan's 11:00 on Tuesday is now reserved for you.",
+                                      "If you want anything else, just ask, you're all set."])
+def test_reserved_and_a_far_condition_are_still_claims(sentence):
+    assert Desk().cap.check_sentence(sentence) is not None

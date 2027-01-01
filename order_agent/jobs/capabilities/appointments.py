@@ -100,14 +100,16 @@ def _specs(word: str) -> tuple[ToolSpec, ...]:
 # --- what may be said (SC-005; claims.py judges each clause)
 
 _DONE = {
-    "booked": re.compile(r"\b(?:booked|scheduled|all\s+set)\b", re.I),
+    "booked": re.compile(r"\b(?:booked|scheduled|reserved|all\s+set)\b", re.I),
     "moved": re.compile(r"\b(?:moved|rescheduled|changed)\b", re.I),
     "cancelled": re.compile(r"\bcancell?ed\b", re.I),
     "confirmed": re.compile(r"\bconfirmed\b(?!\s+(?:that|whether|if)\b)", re.I),  # "I've confirmed that 11:00 is free"
 }
 # The caller's WhatsApp message; a message to the staff is staff_handover's (the re-review of 2027-01-02)
 _SENT = re.compile(r"\b(?:sent|messaged|texted|on\s+its\s+way)\b", re.I)
-_MESSAGE = re.compile(r"\bwhats\s*app\b|\bconfirmation\b|\bmessage\b|\btext\b|\byou\b", re.I)
+# the caller as the one who gets it: "sent you", "to you", "your WhatsApp"; not "for you" (the third re-review)
+_MESSAGE = re.compile(r"\bwhats\s*app\b|\bconfirmation\b|\b(?:sent|messaged|texted)\s+you\b|\bto\s+you\b|"
+                      r"\byour\s+(?:phone|number)\b", re.I)
 _WILL_GET = re.compile(r"\b(?:get|receive|expect)\b[^,;?!]*\b(?:whats\s*app|confirmation|message|text)\b", re.I)
 _TO_STAFF = re.compile(r"\b(?:staff|team|reception|colleagues?)\b", re.I)
 # The verb of the change, as the caller says yes to it ("Yes, cancel it."): taken out before the yes is judged, for
@@ -475,6 +477,8 @@ class AppointmentsCapability:
         if change.kind == "new":
             self._new_saved = True
         self._claims_true.add({"new": "booked", "move": "moved", "cancel": "cancelled"}[change.kind])
+        if change.kind == "move":
+            self._claims_true.add("booked")  # "You're now booked for 11:40" is true after a move
         if change.before is not None:
             self.found[saved.id] = saved
         message = await self._message(change.kind, saved)
@@ -596,7 +600,7 @@ class AppointmentsCapability:
             return ToolOutcome(False, f"The calendar did not confirm it ({answer.reason}), so I could not confirm it. "
                                       "Tell the caller, and offer to pass it to the staff.")
         self.found[confirmed.id] = confirmed
-        self._claims_true.add("confirmed")
+        self._claims_true |= {"confirmed", "booked"}  # "You're all set for 11:00" is true once it is confirmed
         return ToolOutcome(True, f"Marked confirmed in the calendar: {self.describe(confirmed)}. Tell the caller.")
 
     # --- the job's questions (registry.py)

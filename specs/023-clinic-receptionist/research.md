@@ -171,3 +171,18 @@ Accepted, as the reviews left them: "All done, see you Monday" (no verb) is not 
 2100." has no money word, so the fee guard does not read it; a claim checker of patterns can never be complete, so
 the instructions also tell the agent never to say these before the tools do, and the report keeps every sentence
 dropped.
+
+### The third re-review (2027-01-02)
+
+Findings 1-6 of the second re-review fixed. New: (A) "We're fully booked on Tuesday" and other taken-time sentences
+with a person in them were dropped; (B) claims about something other than "you/I/it" ("The 11:00 slot is now booked
+for you", "Tuesday at 11:00 is confirmed") got through; (C) "I've sent the question on for you" was read as the
+caller's WhatsApp; (D) after a move or a confirmation, "You're now booked for 11:40" was dropped. Fixed with one rule
+in `claims.py`: **a clause with the verb is a claim**, unless it says the time is taken, is a question, has a negation
+or modal before the verb, was done by the caller ("you've confirmed"), or has a condition about the caller or the
+agent in its clause or the one before. Only "sent you"/"to you" make the caller the one who gets a message. "Reserved"
+is a booking word. A time ("before it's too late") no longer excuses a call-back promise.
+
+Accepted (E): the staff guard does not catch "will contact you", "will be in touch" or "I've let the staff know".
+Catching them would also block the true sentence after the appointments capability's own note to the staff (a save
+the calendar did not answer), which the staff capability cannot see; a shared record of staff notes is the follow-up.
