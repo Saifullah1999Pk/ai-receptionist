@@ -54,7 +54,7 @@ Ollama. Paths are from the repository root.
 
 ## Phase 6: User Story 4 - Find, move, cancel, confirm (P2)
 
-- [ ] T010 [US4] `tests/test_appointments.py` (RED): Story 4's five scenarios (found by number and date only; a move
+- [x] T010 [US4] `tests/test_appointments.py` (RED): Story 4's five scenarios (found by number and date only; a move
   frees the old time only once the new one is saved; cancel; confirm without a yes; ids only from `find_booking`);
   then `appointments.py` (GREEN).
 

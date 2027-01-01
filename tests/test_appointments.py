@@ -367,3 +367,131 @@ def test_the_call_may_not_end_while_a_save_is_waiting():
     desk = Desk()
     desk.cap.state = "saving"
     assert "being saved" in desk.cap.busy_reason()
+
+
+# --- User Story 4: a booking made before
+
+
+def with_booking(**extra):
+    return Desk(appointments=[booked(at(11), id="evt-1")], **extra)
+
+
+def test_a_booking_is_found_by_number_and_date_and_only_its_own_details_are_read_out():
+    desk = with_booking()
+    answer = desk.run("find_booking", phone="0300 1234567", date="2027-01-05")
+    assert answer.ok and "evt-1" in answer.message
+    assert "General consultation with Dr Ayesha Khan, Tuesday 5 January at 11:00" in answer.message
+    assert "Ali Raza" not in answer.message  # FR-012: the time, provider and service only
+
+
+@pytest.mark.parametrize("arguments", [{"phone": "0300 1234567", "date": "2027-01-06"},
+                                       {"phone": "0321 7654321", "date": "2027-01-05"}])
+def test_no_booking_for_that_number_and_date_is_said_plainly(arguments):
+    answer = with_booking().run("find_booking", **arguments)
+    assert answer.ok and "no appointment" in answer.message.lower() and "evt-1" not in answer.message
+
+
+def test_a_booking_found_is_moved_as_one_change_after_a_yes():
+    desk = with_booking()
+    desk.run("find_booking", phone="03001234567", date="2027-01-05")
+    prepared = desk.run("prepare_move", booking="evt-1", start="2027-01-06T12:00")
+    assert prepared.ok, prepared.message
+    read = desk.run("read_back")
+    assert "moves to Wednesday 6 January at 12:00" in read.message and "Shall I move it?" in read.message
+    desk.cap.said(desk.cap.read_back_text)
+    desk.cap.heard("Yes, move it.")
+    saved = desk.run("save")
+    assert saved.ok and "Moved" in saved.message
+    [event] = desk.calendar.events.values()  # moved, not copied
+    assert event.id == "evt-1" and event.start == at(12, day=TUESDAY + timedelta(days=1))
+    [(to, text)] = desk.messenger.sent
+    assert to == PHONE and "Your appointment has moved" in text and "Wednesday 6 January at 12:00" in text
+    assert desk.cap.outcome() == "changed"
+
+
+def test_a_move_to_a_later_time_the_same_day_over_its_own_slot_is_allowed():
+    desk = Desk(appointments=[booked(at(11), id="evt-1", minutes=20)])
+    desk.run("find_booking", phone="03001234567", date="2027-01-05")
+    assert desk.run("prepare_move", booking="evt-1", start="2027-01-05T11:20").ok
+
+
+def test_a_move_to_a_time_that_is_not_free_is_refused():
+    desk = Desk(appointments=[booked(at(11), id="evt-1"), booked(at(12), phone="+923219999999", id="evt-2")])
+    desk.run("find_booking", phone="03001234567", date="2027-01-05")
+    answer = desk.run("prepare_move", booking="evt-1", start="2027-01-05T12:00")
+    assert not answer.ok and "12:00 is already booked" in answer.message
+
+
+def test_a_move_that_the_calendar_does_not_save_keeps_the_old_time():
+    desk = with_booking()
+    desk.run("find_booking", phone="03001234567", date="2027-01-05")
+    desk.run("prepare_move", booking="evt-1", start="2027-01-06T12:00")
+    desk.run("read_back")
+    desk.cap.said(desk.cap.read_back_text)
+    desk.cap.heard("Yes.")
+    after_the_recheck(desk, lambda calendar: calendar.fail_next("failed", "the calendar said no"))
+    assert not desk.run("save").ok
+    assert desk.calendar.events["evt-1"].start == at(11) and desk.messenger.sent == []
+
+
+def test_a_booking_found_is_cancelled_after_a_yes():
+    desk = with_booking()
+    desk.run("find_booking", phone="03001234567", date="2027-01-05")
+    assert desk.run("prepare_cancel", booking="evt-1").ok
+    read = desk.run("read_back")
+    assert "cancel your General consultation with Dr Ayesha Khan, Tuesday 5 January at 11:00" in read.message
+    desk.cap.said(desk.cap.read_back_text)
+    desk.cap.heard("Yes, cancel it.")
+    saved = desk.run("save")
+    assert saved.ok and desk.calendar.events["evt-1"].status == "cancelled"
+    assert "Your appointment is cancelled" in desk.messenger.sent[0][1]
+    assert desk.cap.check_sentence("Your appointment has been cancelled.") is None
+
+
+def test_a_confirmation_needs_no_yes_and_marks_it_confirmed():
+    desk = with_booking()
+    desk.run("find_booking", phone="03001234567", date="2027-01-05")
+    answer = desk.run("confirm_booking", booking="evt-1")
+    assert answer.ok and "confirmed" in answer.message
+    assert desk.calendar.events["evt-1"].status == "confirmed" and desk.messenger.sent == []
+    assert desk.cap.check_sentence("Your appointment is confirmed.") is None
+    assert desk.cap.outcome() == "changed"
+    assert desk.cap.result_lines() == ["Confirmed: General consultation with Dr Ayesha Khan, Tuesday 5 January at 11:00"]
+
+
+def test_a_confirmation_the_calendar_does_not_answer_is_not_said_as_confirmed():
+    desk = with_booking()
+    desk.cap.answer_seconds = 0.05
+    desk.run("find_booking", phone="03001234567", date="2027-01-05")
+    desk.calendar.hang_next()
+    answer = desk.run("confirm_booking", booking="evt-1")
+    assert not answer.ok and "could not confirm" in answer.message
+    assert desk.cap.check_sentence("Your appointment is confirmed.") is not None
+
+
+@pytest.mark.parametrize("tool, arguments", [
+    ("prepare_move", {"booking": "evt-1", "start": "2027-01-06T12:00"}),
+    ("prepare_cancel", {"booking": "evt-1"}),
+    ("confirm_booking", {"booking": "evt-1"}),
+    ("prepare_cancel", {"booking": "evt-9"}),
+])
+def test_only_a_booking_find_booking_gave_in_this_call_can_be_changed(tool, arguments):
+    desk = with_booking()
+    if arguments["booking"] == "evt-9":
+        desk.run("find_booking", phone="03001234567", date="2027-01-05")
+    answer = desk.run(tool, **arguments)
+    assert not answer.ok and "find_booking" in answer.message
+
+
+def test_a_cancelled_booking_is_not_found_again():
+    desk = Desk(appointments=[booked(at(11), id="evt-1", status="cancelled")])
+    assert "no appointment" in desk.run("find_booking", phone="03001234567", date="2027-01-05").message.lower()
+
+
+def test_a_move_and_a_new_booking_in_one_call():
+    desk = with_booking()
+    desk.run("find_booking", phone="03001234567", date="2027-01-05")
+    desk.run("prepare_move", booking="evt-1", start="2027-01-06T12:00")
+    assert desk.agree().ok
+    assert desk.book(start="2027-01-07T11:00").ok  # a move is not a new booking (FR-011)
+    assert len(desk.calendar.events) == 2

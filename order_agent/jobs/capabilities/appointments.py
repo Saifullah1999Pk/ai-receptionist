@@ -508,16 +508,81 @@ class AppointmentsCapability:
     # --- a booking made before (User Story 4)
 
     async def _find_booking(self, arguments: Mapping) -> ToolOutcome:
-        return ToolOutcome(False, "find_booking is not ready yet.")
+        phone = whatsapp_number(str(arguments.get("phone") or ""))
+        if phone is None:
+            return ToolOutcome(False, f"{arguments.get('phone')!r} is not a Pakistani mobile number. Read back what you "
+                                      "heard digit by digit and ask again.")
+        day = self._day(arguments.get("date"))
+        if day is None:
+            return ToolOutcome(False, f"{arguments.get('date')!r} is not a date like 2027-01-05, today, tomorrow or a "
+                                      "weekday.")
+        start = datetime.combine(day, datetime.min.time(), self.practice.zone)
+        found = await self._ask(self.calendar.find(phone, start, start + timedelta(days=1)))
+        if isinstance(found, Answer):
+            return ToolOutcome(False, "The calendar did not answer, so the appointment cannot be looked up right now. Say "
+                                      "so, and offer to pass the request to the staff.")
+        if not found:
+            return ToolOutcome(True, f"There is no appointment for {local_form(phone)} on {self.day_text(day)}. Say so "
+                                     "plainly; never guess another. The caller may have booked with another number or "
+                                     "on another day.")
+        for appointment in found:
+            self.found[appointment.id] = appointment
+        return ToolOutcome(True, " ".join(f"Booking {a.id}: {self.describe(a)} ({a.status})." for a in found)
+                           + " Read out only this; use the booking id for any change.")
+
+    def _found(self, arguments: Mapping) -> Appointment | ToolOutcome:
+        found = self.found.get(str(arguments.get("booking") or "").strip())
+        if found is None:
+            return ToolOutcome(False, "That is not a booking find_booking gave in this call. Use find_booking with the "
+                                      "caller's number and the date first.")
+        return found
 
     async def _prepare_move(self, arguments: Mapping) -> ToolOutcome:
-        return ToolOutcome(False, "prepare_move is not ready yet.")
+        if (finished := self._finished()) is not None:
+            return finished
+        before = self._found(arguments)
+        if isinstance(before, ToolOutcome):
+            return before
+        start = self._start(arguments.get("start"))
+        if start is None:
+            return ToolOutcome(False, "start must be a time as free_times gave it, YYYY-MM-DDTHH:MM.")
+        busy = await self._busy(start.date())
+        if isinstance(busy, Answer):
+            return ToolOutcome(False, "The calendar did not answer, so the time cannot be checked right now. Say so, and "
+                                      "offer to pass the request to the staff.")
+        busy = [b for b in busy if b != before.busy()]
+        reason = why_not(self.practice, before.provider_id, before.service_id, start, busy, self._clock())
+        if reason is not None:
+            return ToolOutcome(False, f"{reason} Nothing is prepared; use free_times for the times that are free.")
+        after = before.moved_to(start)
+        self._prepare(Change("move", after, before))
+        return ToolOutcome(True, f"Prepared: {self.describe(before)} moves to {self.describe(after)}. Now call "
+                                 "read_back.")
 
     async def _prepare_cancel(self, arguments: Mapping) -> ToolOutcome:
-        return ToolOutcome(False, "prepare_cancel is not ready yet.")
+        if (finished := self._finished()) is not None:
+            return finished
+        before = self._found(arguments)
+        if isinstance(before, ToolOutcome):
+            return before
+        self._prepare(Change("cancel", before.with_status("cancelled"), before))
+        return ToolOutcome(True, f"Prepared: cancelling {self.describe(before)}. Now call read_back.")
 
     async def _confirm(self, arguments: Mapping) -> ToolOutcome:
-        return ToolOutcome(False, "confirm_booking is not ready yet.")
+        if self.state == "saving":
+            return ToolOutcome(False, "A change is being saved; wait for the calendar's answer.")
+        before = self._found(arguments)
+        if isinstance(before, ToolOutcome):
+            return before
+        confirmed = before.with_status("confirmed")
+        answer = await self._update(confirmed)
+        self.records.append(Record("confirm", confirmed, answer))
+        if answer.status != "done":
+            return ToolOutcome(False, f"The calendar did not confirm it ({answer.reason}), so I could not confirm it. "
+                                      "Tell the caller, and offer to pass it to the staff.")
+        self.found[confirmed.id] = confirmed
+        self._claims_true.add("confirmed")
+        return ToolOutcome(True, f"Marked confirmed in the calendar: {self.describe(confirmed)}. Tell the caller.")
 
     # --- the job's questions (registry.py)
 
@@ -533,7 +598,7 @@ class AppointmentsCapability:
         return "a change is being saved; wait for the calendar's answer." if self.state == "saving" else None
 
     def outcome(self) -> str | None:
-        if any(r.answer.status == "unknown" for r in self.records):
+        if any(r.answer.status == "unknown" and r.kind != "confirm" for r in self.records):
             return "unconfirmed"
         done = [r for r in self.records if r.answer.status == "done"]
         if any(r.kind == "new" for r in done):
