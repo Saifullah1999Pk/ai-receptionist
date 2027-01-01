@@ -11,7 +11,8 @@ assistant takes no payment and asks for no personal details.
 2. **Your website's address on your shop's list.** Give us every address the widget will run on, exactly as the
    browser shows it, without a path: `https://www.corner-cafe.pk`, and `https://corner-cafe.pk` if both are used.
    Only `https://` addresses are allowed, and `http://localhost` for testing on your own machine. A name in other
-   letters (`https://bäckerei.de`) is fine: we store it as the browser sends it. A site that is not on
+   letters (`https://bäckerei.de`) is fine: we store it as the browser sends it (for a name with ß or ς, give us
+   its `xn--` form). A site that is not on
    the list cannot start calls for your shop.
 3. **Our server's address**, written below as `https://OUR-SERVER`.
 
