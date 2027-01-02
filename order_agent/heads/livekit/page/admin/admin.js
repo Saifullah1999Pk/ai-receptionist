@@ -579,17 +579,18 @@
     if (note) say(status, note, true);
     if (editable) app.append(await historyCard(shopId, () => version, status));
     if (editable && admin) app.append(await ownersCard(shopId));
+    if (editable || admin) app.append(sitesCard(shopId, view.sites || [], admin && editable, editable)); // spec 026
   }
 
   function sitesCard(shopId, sites, admin, editable) {
     const card = el("section", { class: "card" }, el("h2", { text: "Websites that may use the widget" }),
-      el("p", { class: "hint", text: "The shop's own website can start calls with the talk-to-order widget only if it is "
+      el("p", { class: "hint", text: "The business's own website can start calls with the widget only if it is "
         + "here: the address as the browser shows it, like https://shop.example.com (http only for localhost)." }));
     if (!admin) {
       card.append(sites.length ? el("ul", {}, ...sites.map((site) => el("li", { text: site })))
         : el("p", { text: "None yet: the widget works only on our own pages." }),
       el("p", { class: "hint", text: editable ? "Only the admin changes this list; ask them to add your website."
-        : "A sample shop: its list is changed only in the repository (sites.yaml in its folder)." }));
+        : "A sample: its list is changed only in the repository (sites.yaml in its folder)." }));
       return card;
     }
     const status = message();

@@ -19,7 +19,7 @@ Each task: write the tests, see them fail, write the code, see everything pass, 
 
 ## Phase 3: User Story 3 - the admin keeps a clinic's list (P2)
 
-- [ ] T004 [US3] `tests/test_desk_store.py`, `tests/test_admin_web.py` (RED): `save_sites` for a front desk (admin
+- [x] T004 [US3] `tests/test_desk_store.py`, `tests/test_admin_web.py` (RED): `save_sites` for a front desk (admin
   only; samples refused); `DeskView.sites`; the next start uses it; then `shops/store.py`, `page/admin/admin.js`
   (GREEN).
 

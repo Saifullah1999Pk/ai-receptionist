@@ -108,6 +108,7 @@ class DeskView:
     booking: dict[str, Any] = field(default_factory=dict)
     emergency: dict[str, Any] = field(default_factory=dict)
     limits: dict[str, Any] = field(default_factory=dict)
+    sites: list[str] = field(default_factory=list)  # spec 026: the websites that may use its widget
     job: str = FRONT_DESK
 
 
@@ -338,7 +339,7 @@ class ShopStore:
             version=_version(data), details={k: raw[k] for k in DESK_DETAILS if k in raw},
             providers=list(raw.get("providers") or []), services=list(raw.get("services") or []),
             booking=dict(raw.get("booking") or {}), emergency=dict(raw.get("emergency") or {}),
-            limits=dict(policies.get("limits") or {}),
+            limits=dict(policies.get("limits") or {}), sites=self._sites(folder),
         )
 
     def _sites(self, folder: Path) -> list[str]:
@@ -356,8 +357,6 @@ class ShopStore:
             folder, editable = self._find(shop_id)
             if not editable:
                 raise StoreError("This is a sample shop: its websites are changed only in the repository.")
-            if self._kind(folder) == FRONT_DESK:
-                raise StoreError("The widget is not for front desks yet.")
             if not admin:
                 raise StoreError("Only the admin changes a shop's websites.")
             if not isinstance(sites, list):

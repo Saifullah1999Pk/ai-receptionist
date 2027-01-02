@@ -419,12 +419,22 @@ def test_an_owner_of_one_front_desk_cannot_reach_another(tmp_path):
     assert client.get("/api/admin/shops/zest_dental/history").status_code == 404
 
 
-def test_a_front_desk_has_no_websites(tmp_path):
+# Changed (reason): spec 026 gives front desks a websites list; until then the endpoint refused them.
+def test_the_admin_sets_a_front_desks_websites_and_the_next_start_uses_it(tmp_path):
     client, _ = _app(tmp_path)
     _signed_in(client)
-    _desk_with_owner(client)
-    refused = client.post("/api/admin/shops/pearl_dental/sites", json={"sites": ["https://pearl.example.com"]})
-    assert refused.status_code == 422 and "front desk" in refused.json()["message"]
+    one_time = _desk_with_owner(client)
+    version = client.get("/api/admin/shops/pearl_dental").json()["version"]
+    assert client.post("/api/admin/shops/pearl_dental", json={"edit": _practice(), "version": version}).status_code == 200
+    saved = client.post("/api/admin/shops/pearl_dental/sites", json={"sites": ["https://pearl.example.com"]})
+    assert saved.status_code == 200 and saved.json()["sites"] == ["https://pearl.example.com"]
+    assert client.get("/api/admin/shops/pearl_dental").json()["sites"] == ["https://pearl.example.com"]
+    start = client.post("/api/livekit/join", json={"job_id": "front_desk", "choice_id": "pearl_dental"},
+                        headers={"origin": "https://pearl.example.com"})
+    assert start.headers.get("access-control-allow-origin") == "https://pearl.example.com"  # read afresh: allowed
+    client.post("/api/admin/logout", json={})
+    _signed_in(client, {"user": "hina.a", "password": one_time})
+    assert client.post("/api/admin/shops/pearl_dental/sites", json={"sites": []}).status_code == 403
 
 
 def test_a_front_desk_with_a_bad_provider_word_is_refused(tmp_path):
