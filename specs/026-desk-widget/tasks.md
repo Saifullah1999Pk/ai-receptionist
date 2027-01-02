@@ -4,13 +4,13 @@ Each task: write the tests, see them fail, write the code, see everything pass, 
 
 ## Phase 1: The list (foundational)
 
-- [ ] T001 `tests/test_sites.py` (RED): `load_business` reads `sites.yaml` (absent: empty; broken: a `PracticeError`
+- [x] T001 `tests/test_sites.py` (RED): `load_business` reads `sites.yaml` (absent: empty; broken: a `PracticeError`
   naming the file); `JobRegistry.call_sites` for both jobs and `any_call_site` (a change seen on the next call; the
   other job's lists not mixed in); then `model/practice.py`, `jobs/registry.py` (GREEN; the old names' tests moved).
 
 ## Phase 2: User Stories 1 and 2 - a listed clinic site starts calls, others are refused (P1)
 
-- [ ] T002 [US1] [US2] `tests/test_widget_other_sites.py` (RED): a cross-site front-desk start allowed and readable
+- [x] T002 [US1] [US2] `tests/test_widget_other_sites.py` (RED): a cross-site front-desk start allowed and readable
   for a listed origin and its business; refused for an unlisted origin, another business, a site on a shop's list,
   and a shop start from a clinic's site; the preflight for a clinic's site; the limit shared; then `web.py` (GREEN).
 - [ ] T003 [US1] `tests/js/` check of `widget.js` in node with a fake page (RED): `FrontDesk.start` asks for a

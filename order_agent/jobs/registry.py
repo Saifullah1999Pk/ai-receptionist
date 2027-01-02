@@ -411,6 +411,13 @@ class _FrontDesk:
         """The front desks in the shops folder that are skipped, by folder name, with the reason."""
         return self._folder_businesses(_sample_ids(self.verticals_dir))[1]
 
+    def sites(self, business_id: str) -> tuple[str, ...]:
+        """Spec 026: the websites that may start calls for the business; none for one that does not exist."""
+        return next((b.allowed_sites for b in self._businesses() if b.id == business_id), ())
+
+    def any_site(self, origin: str) -> bool:
+        return any(origin in b.allowed_sites for b in self._businesses())
+
     def _is_sample(self, business: Business) -> bool:
         """Read from the repository's samples, not the shops folder: decided by where it was read, not by its file."""
         return Path(business.folder).resolve().parent == Path(self.verticals_dir).resolve()
@@ -511,13 +518,18 @@ class JobRegistry:
         self._talk.check()
         self._desk.check()
 
-    def shop_sites(self, shop_id: str) -> tuple[str, ...]:
-        """Spec 024: the websites that may start talk-to-order calls for ``shop_id``, read afresh (FR-007)."""
-        return self._talk.shop_sites(shop_id)
+    def call_sites(self, job_id: str, choice_id: str) -> tuple[str, ...]:
+        """The websites that may start ``job_id`` calls for ``choice_id``, read afresh: a shop's for talk to order
+        (spec 024), a business's for the front desk (spec 026); none for any other job or an unknown choice."""
+        if job_id == TALK_TO_ORDER:
+            return self._talk.shop_sites(choice_id)
+        if job_id == FRONT_DESK:
+            return self._desk.sites(choice_id)
+        return ()
 
-    def any_shop_site(self, origin: str) -> bool:
-        """Spec 024: whether ``origin`` is on any shop's list (the browser's preflight names no shop)."""
-        return self._talk.any_shop_site(origin)
+    def any_call_site(self, origin: str) -> bool:
+        """Whether ``origin`` is on any list of either kind (the browser's preflight names no business)."""
+        return self._talk.any_shop_site(origin) or self._desk.any_site(origin)
 
     def descriptors(self) -> tuple[JobDescriptor, ...]:
         return self._descriptors

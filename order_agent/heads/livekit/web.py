@@ -50,7 +50,7 @@ from order_agent.heads.livekit.phone.results import ANSWERED, ATTEMPT_RESULTS, C
 from order_agent.heads.livekit.phone.rooms import delete_room, incoming_call_id, incoming_room_prefix
 from order_agent.heads.shared.call_request import karachi_now
 from order_agent.heads.shared.call_slot import BUSY_TEXT, CALL_SLOT, CallSlot, read_body
-from order_agent.jobs.registry import HELP_LINE, RESTAURANT_ORDER, TALK_TO_ORDER, CallRequest, JobRegistry
+from order_agent.jobs.registry import FRONT_DESK, HELP_LINE, RESTAURANT_ORDER, TALK_TO_ORDER, CallRequest, JobRegistry
 
 TOKEN_TTL = timedelta(seconds=60)
 ROOM_EMPTY_TIMEOUT_SECS = 30
@@ -68,6 +68,7 @@ PHONE_ROOM_SPARE_SECS = 60  # on top of the longest time a phone call can have o
 WATCHER_PREFIX = "watcher-"  # the page's identity on a phone call
 JOB_PHONES = {RESTAURANT_ORDER: "restaurant"}  # the jobs that phone somebody, and the purpose of the phones they call
 PHONE_IN_JOBS = (HELP_LINE,)  # the jobs customers can phone
+OTHER_SITE_JOBS = (TALK_TO_ORDER, FRONT_DESK)  # the jobs a listed website may start with the widget (specs 024, 026)
 LIST_SECS = 5.0  # LiveKit has this long to list its rooms
 ALIVE = "alive"
 PHONE_STEPS = (ALIVE, "dialling", "ringing", ANSWERED, "waiting_retry", "finished")  # the agent's status posts
@@ -795,11 +796,11 @@ class _CallStart:
         """A start from another website: a talk-to-order call for a shop whose list holds that website."""
         try:
             body = json.loads(raw)
-            if not isinstance(body, dict) or body.get("job_id") != TALK_TO_ORDER:
+            if not isinstance(body, dict) or body.get("job_id") not in OTHER_SITE_JOBS:
                 return False
-            shop_id = body.get("choice_id")
+            job_id, choice_id = body["job_id"], body.get("choice_id")
             # exactly as the browser sent it: the lists are kept as browsers write Origin (the review of 2027-01-02)
-            return isinstance(shop_id, str) and origin.decode("latin-1") in self.calls.registry.shop_sites(shop_id)
+            return isinstance(choice_id, str) and origin.decode("latin-1") in self.calls.registry.call_sites(job_id, choice_id)
         except (ValueError, OSError, RecursionError):  # not JSON, too deep, or a shop that cannot be read
             return False
 
@@ -808,7 +809,7 @@ class _CallStart:
         the start itself makes the full check."""
         origin = _header(scope, b"origin")
         try:
-            listed = origin is not None and self.calls.registry.any_shop_site(origin.decode("latin-1"))
+            listed = origin is not None and self.calls.registry.any_call_site(origin.decode("latin-1"))
         except (ValueError, OSError):
             listed = False
         if not listed:

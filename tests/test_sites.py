@@ -8,7 +8,8 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from order_agent.jobs.registry import JobRegistry
+from order_agent.jobs.registry import FRONT_DESK, TALK_TO_ORDER, JobRegistry
+from order_agent.model.practice import PracticeError, load_business
 from order_agent.model.sites import MAX_SITES, Sites, canonical_origin
 from order_agent.model.vertical import VerticalError, load_vertical
 
@@ -96,12 +97,12 @@ def registry(tmp_path: Path) -> tuple[JobRegistry, Path]:
 
 def test_the_registry_gives_a_shops_list_and_any_listed_origin(tmp_path):
     reg, folder = registry(tmp_path)
-    assert reg.shop_sites("my_pizza") == () and reg.shop_sites("demo_pizza") == ()
+    assert reg.call_sites(TALK_TO_ORDER, "my_pizza") == () and reg.call_sites(TALK_TO_ORDER, "demo_pizza") == ()
     (folder / "sites.yaml").write_text("allowed_sites: [https://pizza.example.com]\n", encoding="utf-8")
-    assert reg.shop_sites("my_pizza") == ("https://pizza.example.com",)  # the next call sees it (FR-007)
-    assert reg.any_shop_site("https://pizza.example.com")
-    assert not reg.any_shop_site("https://other.example.com") and not reg.any_shop_site("not an origin")
-    assert reg.shop_sites("nowhere") == ()
+    assert reg.call_sites(TALK_TO_ORDER, "my_pizza") == ("https://pizza.example.com",)  # the next call sees it (FR-007)
+    assert reg.any_call_site("https://pizza.example.com")
+    assert not reg.any_call_site("https://other.example.com") and not reg.any_call_site("not an origin")
+    assert reg.call_sites(TALK_TO_ORDER, "nowhere") == ()
 
 
 # --- the review of 2027-01-02
@@ -119,10 +120,10 @@ def test_default_ports_and_non_english_names_are_written_as_browsers_send_them(g
 def test_the_registry_compares_the_browsers_origin_exactly(tmp_path):
     reg, folder = registry(tmp_path)
     (folder / "sites.yaml").write_text("allowed_sites: [https://pizza.example.com]\n", encoding="utf-8")
-    assert reg.any_shop_site("https://pizza.example.com")
+    assert reg.any_call_site("https://pizza.example.com")
     for near in ("https://pizza.example.com/", "https://PIZZA.example.com", " https://pizza.example.com",
                  "https://pizza.example.com?", "https://pizza.example.com:443"):
-        assert not reg.any_shop_site(near), near
+        assert not reg.any_call_site(near), near
 
 
 @pytest.mark.parametrize("given", ["https://faß.de", "https://ς.example.com", "https://a\u200db.com", "https://a\u200cb.com"])
@@ -130,3 +131,49 @@ def test_names_the_old_and_new_rules_write_differently_are_asked_for_in_xn_form(
     """The re-review of 2027-01-02: Python's idna codec and browsers differ on these; refuse, do not store wrongly."""
     with pytest.raises(ValueError, match="xn--"):
         canonical_origin(given)
+
+
+# --- spec 026: a front desk's list
+
+
+DENTIST = Path("tests/fixtures/verticals/dentist")
+
+
+def desk_registry(tmp_path: Path) -> tuple[JobRegistry, Path, Path]:
+    reg, pizza = registry(tmp_path)
+    folder = tmp_path / "shops" / "pearl_dental"
+    shutil.copytree(DENTIST, folder)
+    for name in ("vertical.yaml", "practice.yaml"):
+        path = folder / name
+        path.write_text(path.read_text(encoding="utf-8").replace("test_dentist", "pearl_dental"), encoding="utf-8")
+    return reg, pizza, folder
+
+
+def test_a_front_desk_reads_its_list_with_its_folder(tmp_path):
+    _, _, folder = desk_registry(tmp_path)
+    assert load_business(folder).allowed_sites == ()
+    (folder / "sites.yaml").write_text("allowed_sites: [https://Clinic.Example.com/]\n", encoding="utf-8")
+    assert load_business(folder).allowed_sites == ("https://clinic.example.com",)
+    (folder / "sites.yaml").write_text("allowed_sites: [ftp://clinic.example.com]\n", encoding="utf-8")
+    with pytest.raises(PracticeError, match="sites.yaml"):
+        load_business(folder)
+
+
+def test_the_registry_gives_each_jobs_own_list(tmp_path):
+    reg, pizza, desk = desk_registry(tmp_path)
+    (pizza / "sites.yaml").write_text("allowed_sites: [https://pizza.example.com]\n", encoding="utf-8")
+    assert reg.call_sites(FRONT_DESK, "pearl_dental") == ()
+    (desk / "sites.yaml").write_text("allowed_sites: [https://clinic.example.com]\n", encoding="utf-8")
+    assert reg.call_sites(FRONT_DESK, "pearl_dental") == ("https://clinic.example.com",)  # the next call sees it
+    assert reg.call_sites(TALK_TO_ORDER, "pearl_dental") == () and reg.call_sites(FRONT_DESK, "my_pizza") == ()
+    assert reg.call_sites(TALK_TO_ORDER, "my_pizza") == ("https://pizza.example.com",)
+    assert reg.call_sites("help_line", "my_pizza") == () and reg.call_sites(FRONT_DESK, "nowhere") == ()
+    assert reg.any_call_site("https://clinic.example.com") and reg.any_call_site("https://pizza.example.com")
+    assert not reg.any_call_site("https://other.example.com")
+
+
+def test_a_broken_front_desk_list_skips_only_that_business(tmp_path):
+    reg, _, desk = desk_registry(tmp_path)
+    (desk / "sites.yaml").write_text("allowed_sites: [nonsense]\n", encoding="utf-8")
+    assert reg.call_sites(FRONT_DESK, "pearl_dental") == () and "pearl_dental" in reg.shop_problems()
+    assert not reg.any_call_site("nonsense")
