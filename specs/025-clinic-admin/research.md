@@ -1,0 +1,61 @@
+# Research: A clinic in the admin panel
+
+Decisions for the plan. "My call" marks choices made without Saif, for him to check.
+
+## R1. One store with a part per kind (the design's approach A)
+
+- **Decision:** `ShopStore` reads each folder's job from `vertical.yaml` and uses the menu part or the practice part.
+  Locking, staging, the all-or-nothing replace, owners and history are shared.
+- **Why:** those parts were hardened by five review rounds in spec 021; a second store would copy them.
+- **Alternatives:** a separate clinic store and routes (double code); a YAML text box (not a panel).
+
+## R2. Which businesses get the server's staff number (builder check; my call)
+
+- **Decision:** only those read from the samples folder (the repository's `verticals/`). The registry knows where each
+  business came from; the `sample:` flag in a file is not trusted for this.
+- **Why:** `ORDER_AGENT_STAFF_WHATSAPP` is one number; a second business would send its callers' details to the
+  first one's staff. A business sets its own number in the panel; without one, the agent already gives the caller
+  the business's phone number.
+- **Alternatives:** per-business server setting (`id=number` pairs), as calendars: keeps a phone number the owner
+  knows away from the owner, for no safety gain.
+
+## R3. A removed provider or service (builder check; my call)
+
+- **Decision:** removal is allowed; the page warns that bookings with them stay in the calendar and must be moved or
+  cancelled there. No retired names are kept.
+- **Found in the code:** `describe()` falls back to the id; find, cancel and confirm work; a move is refused by
+  `why_not` ("There is no doctor ..."). So the agent stays honest; only the spoken name becomes the id.
+- **Alternatives:** keep retired names (a new field and its rules); refuse removal while bookings exist (the store
+  would need the calendar and its key).
+
+## R4. Admin-only parts and restores
+
+- **Decision:** currency, time zone, emergency (number and words) and limits are admin-only. An owner's edit that
+  changes any of them is refused; an edit that leaves one out keeps the current value. A restore is a save, so an
+  owner's restore of a version with other emergency words is refused, as a restore of another currency is today.
+- **Why:** the emergency line is checked in code (constitution II); an owner removing a word would weaken it.
+
+## R5. What a new front desk starts with
+
+- **Decision:** two files in `standard/`: `front-desk-policies.yaml` (the clinic demo's policies, worded for any
+  practice) and `front-desk-practice.yaml` (emergency number 1122 and the demo's words; booking 60 minutes' notice,
+  14 days ahead). The kind is `clinic`, the capabilities the demo's four. *My call: Pakistan's emergency number, as
+  PKR is the currency default.*
+- **Unfinished:** `practice.yaml` is written with an empty address and phone and no providers or services; the store
+  lists it with "needs its address, phone, a provider and a service: add them and save", naming only what is
+  missing. The registry skips it (its check fails) and logs the reason once, as any skipped shop.
+
+## R6. Where bookings go, on the business's page
+
+- **Decision:** `GET /api/admin/shops/{id}` adds `calendar: "google" | "file"` for a front desk, from the settings
+  (`calendars` has the id, and `google_key_file` is set). The page says "Bookings: Google Calendar" or "Bookings: kept
+  in a file on the server (ask the admin to link a Google Calendar)".
+- **Why:** without it an owner cannot tell whether their bookings reach a calendar they can see (builder check).
+
+## The analysis (speckit-analyze, before implementing)
+
+Every FR and SC has a task (FR-001 T004; FR-002 T001, T004; FR-003 T005, T008; FR-004 T006; FR-005 to FR-008 T005;
+FR-009, FR-010 T002; FR-011 T003; FR-012 T007, T008; FR-013 T005, T007, T008; SC-001 T009; SC-002 T005, T006; SC-003
+T003; SC-004 T002; SC-005 T011). Two findings, fixed: the design said the server's staff number follows the
+`sample:` flag while the plan decides by where the business was read (the design now says the plan's, the safer);
+FR-013's "samples cannot be changed" had no test (added to T005). No constitution conflict.

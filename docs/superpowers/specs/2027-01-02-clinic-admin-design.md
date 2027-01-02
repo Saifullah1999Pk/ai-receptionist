@@ -93,8 +93,8 @@ rounds in spec 021, and A reuses exactly that code for the clinic.
 - **The staff's WhatsApp number (builder check; my call):** `ORDER_AGENT_STAFF_WHATSAPP` is one number for the whole
   server, so a second business would pass its callers' names and questions to the first one's staff. Each business
   gets an optional `staff_whatsapp` in `practice.yaml` (a Pakistani mobile number, checked as the setting is), which
-  its owner edits. The server setting is used only for the sample businesses (`sample: true`, the repository's
-  folders; the store always writes `sample: false`). A business with no number of its own gives the caller its phone
+  its owner edits. The server setting is used only for the sample businesses, the repository's folders, decided by
+  where the business was read from (a `sample:` line in a file is not trusted for this). A business with no number of its own gives the caller its phone
   number, as the agent already does when nobody can be told. The choice is made where the job is built, from the
   business, not in the head.
 - **Where bookings go:** the business's page in the panel says "Bookings: Google Calendar" when the server has a
