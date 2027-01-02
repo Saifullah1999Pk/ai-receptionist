@@ -793,7 +793,8 @@ class _CallStart:
         raise NotImplementedError
 
     def _listed(self, origin: bytes, raw: bytes) -> bool:
-        """A start from another website: a talk-to-order call for a shop whose list holds that website."""
+        """A start from another website: a talk-to-order call for a shop, or a front-desk call for a business (spec
+        026), whose list holds that website."""
         try:
             body = json.loads(raw)
             if not isinstance(body, dict) or body.get("job_id") not in OTHER_SITE_JOBS:
@@ -805,7 +806,7 @@ class _CallStart:
             return False
 
     async def _preflight(self, scope, send) -> None:
-        """The browser asks before a cross-site start (spec 024 FR-003): yes only for a site on some shop's list;
+        """The browser asks before a cross-site start (spec 024 FR-003): yes only for a site on some list (a shop's or a front desk's);
         the start itself makes the full check."""
         origin = _header(scope, b"origin")
         try:

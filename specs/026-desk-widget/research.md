@@ -27,3 +27,12 @@ files, a shops folder whose pearl_dental front desk lists `http://localhost:8601
   ended.").
 - `http://localhost:8602` (not listed): `OPTIONS 403`, no POST reached the server, and the widget said "The assistant
   cannot be reached. Please try again."
+
+## The review (2027-01-02)
+
+One full review: no critical or important findings, "Ready to merge". Of 5 minor points, fixed: messages and
+docstrings that said "shop" for any business. Left as they are, the same for shops since spec 024 and not made by this
+change: a business whose `sites.yaml` is broken cannot be opened in the panel until the file is fixed on the server
+(its entry names the fault); an empty `sites.yaml` is shown as no list in the panel but makes the agent skip the
+business; every cross-site start and preflight reads the businesses' folders (fine at this size). The widget now
+reads a shop's id once at start (before: at each call), which only matters to a site that changes its options later.

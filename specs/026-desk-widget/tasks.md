@@ -27,7 +27,7 @@ Each task: write the tests, see them fail, write the code, see everything pass, 
 
 - [x] T005 `docs/widget.md`, `examples/other-site/clinic.html`, `docs/admin-panel.md`, README; the real-browser check
   from a second address (SC-001) in research.md.
-- [ ] T006 Full suite; secrets scan; push; pull request; review; fixes. No merge without Saif's OK.
+- [x] T006 Full suite; secrets scan; push; pull request; review; fixes. No merge without Saif's OK.
 
 ## Dependencies
 

@@ -356,9 +356,9 @@ class ShopStore:
         with self.lock:
             folder, editable = self._find(shop_id)
             if not editable:
-                raise StoreError("This is a sample shop: its websites are changed only in the repository.")
+                raise StoreError("This is a sample: its websites are changed only in the repository.")
             if not admin:
-                raise StoreError("Only the admin changes a shop's websites.")
+                raise StoreError("Only the admin changes a business's websites.")
             if not isinstance(sites, list):
                 raise StoreError("Send the websites as a list.")
             try:
