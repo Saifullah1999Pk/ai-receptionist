@@ -47,9 +47,9 @@ text-mode call on Gemini's free tier); no Ollama.
 
 ## Phase 5: Proof, docs, polish
 
-- [ ] T009 SC-001: a text-mode call to a dentist made through the store (the panel's code), then the fee changed and
+- [x] T009 SC-001: a text-mode call to a dentist made through the store (the panel's code), then the fee changed and
   a second call; recorded in research.md.
-- [ ] T010 `docs/admin-panel.md` (front desks), `docs/clinic.md` (the staff number per business, the panel),
+- [x] T010 `docs/admin-panel.md` (front desks), `docs/clinic.md` (the staff number per business, the panel),
   README (what works, the count).
 - [ ] T011 Full suite; secrets scan; push; pull request; review; fixes. No merge without Saif's OK.
 

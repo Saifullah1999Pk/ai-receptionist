@@ -70,3 +70,15 @@ saves: "Saved. The next call uses it.", the dentist shown with the id `dr-hina-a
 offers the business under the front desk. Overlapping hours are refused with the reason; removing the dentist warns
 that their bookings stay in the calendar. No page errors. Found and fixed while writing it: a service's tick boxes
 showed a new provider's name only after a redraw; they now follow the name as it is typed.
+
+## SC-001: a dentist made through the store, in text mode (T009)
+
+2027-01-02, Gemini's free tier (gemini-3.5-flash-lite), `livekit_textsim.py` with `ORDER_AGENT_SHOPS_DIR` set to a
+scratch shops folder. The made-up Pearl Dental was created and saved through `ShopStore` (the panel's code, as an
+owner): one dentist, Dr Hina Aslam, 10:00-13:00 Monday to Saturday, fee 3500; one service, a 30-minute check-up.
+
+- Call 1: "Who are your dentists?" -> "Our dentist is Dr Hina Aslam." "How much is a check-up with her?" -> "A dental
+  check-up with Dr Hina Aslam is 3500 rupees." "Which times are free on Monday?" -> "On Monday the 4th, Dr Hina Aslam
+  has ten o'clock, ten thirty, and eleven o'clock free in the morning." (inside her hours).
+- The owner set the fee to 4200 through the store. Call 2, same process setting, no restart: "How much is a dental
+  check-up?" -> "A dental check-up with Dr Hina Aslam is 4200 rupees." 3500 was not said.
