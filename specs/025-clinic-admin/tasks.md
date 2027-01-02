@@ -39,7 +39,7 @@ text-mode call on Gemini's free tier); no Ollama.
 - [x] T007 `tests/test_admin_web.py` (RED): create with `job` and `provider_word`; read answers the DeskView with
   `calendar` ("google" only with a calendar for the id and a key file); an owner sees only their own front desk; the
   sites endpoint refuses a front desk; then `order_agent/heads/livekit/admin.py` (GREEN).
-- [ ] T008 `tests/js/admin_check.mjs` via `tests/test_admin_page_js.py` (RED): `parseRanges`, `formatRanges`,
+- [x] T008 `tests/js/admin_check.mjs` via `tests/test_admin_page_js.py` (RED): `parseRanges`, `formatRanges`,
   `deskStateFromView`, `deskToEdit` (ids kept, new ones left to the server, an owner's edit without admin-only parts,
   the admin's with them, an empty fee as none); then `page/admin/admin.js` with the desk editor, the kind choice on the
   new-business form, the removal warning, the bookings line, `admin.css` (GREEN). A jsdom run of the page (scratch, as

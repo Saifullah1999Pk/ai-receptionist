@@ -121,8 +121,103 @@
     return String(text || "").split(/\r?\n/).map((line) => line.trim()).filter((line) => line);
   }
 
+  // --- spec 025: a front desk (a clinic, a dentist)
+
+  const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+  const DAY_NAMES = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
+
+  // "10:00-14:00, 16:00-20:00" -> ["10:00-14:00", "16:00-20:00"]; the server checks the times themselves
+  function parseRanges(text) {
+    return String(text || "").split(",").map((p) => p.trim()).filter(Boolean).map((part) => {
+      const range = part.replace(/\s*-\s*/, "-");
+      if (!/^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(range)) throw new Error(`${JSON.stringify(part)} is not a time range like 10:00-14:00`);
+      return range;
+    });
+  }
+
+  function formatRanges(ranges) {
+    if (ranges == null) return "";
+    return Array.isArray(ranges) ? ranges.join(", ") : String(ranges);
+  }
+
+  function weekBoxes(hours) {
+    return Object.fromEntries(DAYS.map((day) => [day, formatRanges((hours || {})[day])]));
+  }
+
+  let newKeys = 0; // a new provider's key until the server has its id: services tick providers by key
+
+  function newProvider() {
+    newKeys += 1;
+    return { key: `new-${newKeys}`, id: "", saved: false, name: "", also: "", role: "", fee: "", hours: weekBoxes({}) };
+  }
+
+  function newService() {
+    return { id: "", saved: false, name: "", minutes: "20", fee: "", providers: [] };
+  }
+
+  function deskStateFromView(view) {
+    const d = view.details || {};
+    return {
+      details: { name: d.name || "", address: d.address || "", phone: d.phone || "", staff_whatsapp: d.staff_whatsapp || "",
+                 provider_word: d.provider_word || "", hours: weekBoxes(d.hours) },
+      providers: (view.providers || []).map((p) => ({ key: p.id, id: p.id || "", saved: Boolean(p.id), name: p.name || "",
+        also: (p.also || []).join(", "), role: p.role || "", fee: String(p.fee ?? ""), hours: weekBoxes(p.hours) })),
+      services: (view.services || []).map((s) => ({ id: s.id || "", saved: Boolean(s.id), name: s.name || "",
+        minutes: String(s.minutes ?? ""), fee: s.fee == null ? "" : String(s.fee), providers: [...(s.providers || [])] })),
+      booking: { notice_minutes: String((view.booking || {}).notice_minutes ?? 60), days_ahead: String((view.booking || {}).days_ahead ?? 14) },
+      emergency: { number: (view.emergency || {}).number || "", words: ((view.emergency || {}).words || []).join(", ") },
+      currency: view.currency || "", timezone: view.timezone || "", limits: { ...(view.limits || {}) },
+    };
+  }
+
+  function deskToEdit(state, admin) {
+    const d = state.details;
+    const hours = {};
+    for (const day of DAYS) {
+      const ranges = parseRanges(d.hours[day]);
+      if (ranges.length > 1) throw new Error(`The front desk has one range a day (${DAY_NAMES[day]})`);
+      if (ranges.length) hours[day] = ranges[0];
+    }
+    const used = new Set(state.providers.map((p) => p.id.trim()).filter(Boolean));
+    const idOf = {}; // key -> id, for the services' ticks
+    const providers = state.providers.map((p) => {
+      let id = p.id.trim();
+      if (!id) { // made once from the name, unused in the business (as the server does for items)
+        const base = slug(p.name);
+        id = base;
+        for (let n = 2; used.has(id); n += 1) id = `${base}-${n}`;
+        used.add(id);
+      }
+      idOf[p.key] = id;
+      const week = {};
+      for (const day of DAYS) { const ranges = parseRanges(p.hours[day]); if (ranges.length) week[day] = ranges; }
+      return { id, name: p.name.trim(), also: parseWords(p.also), role: p.role.trim(),
+               fee: number(p.fee, `the fee of ${p.name || "a provider"}`), hours: week };
+    });
+    const services = state.services.map((s) => {
+      const out = { name: s.name.trim(), minutes: number(s.minutes, `the minutes of ${s.name || "a service"}`),
+                    providers: s.providers.filter((key) => key in idOf).map((key) => idOf[key]) };
+      if (s.id.trim()) out.id = s.id.trim();
+      if (String(s.fee).trim() !== "") out.fee = number(s.fee, `the fee of ${s.name || "a service"}`);
+      return out;
+    });
+    const edit = {
+      details: { name: d.name.trim(), address: d.address.trim(), phone: d.phone.trim(), staff_whatsapp: d.staff_whatsapp.trim(),
+                 provider_word: d.provider_word.trim(), hours },
+      providers, services,
+      booking: { notice_minutes: number(state.booking.notice_minutes, "the notice"), days_ahead: number(state.booking.days_ahead, "the days ahead") },
+    };
+    if (admin) {
+      edit.currency = state.currency.trim();
+      edit.timezone = state.timezone.trim();
+      edit.emergency = { number: state.emergency.number.trim(), words: parseWords(state.emergency.words) };
+      edit.limits = Object.fromEntries(Object.entries(state.limits).map(([k, v]) => [k, number(v, k)]));
+    }
+    return edit;
+  }
+
   const core = { slug, parseWords, parseSizes, formatSizes, newItem, newTopping, stateFromView, itemToEdit, toEdit,
-                 sitesFromText };
+                 sitesFromText, parseRanges, formatRanges, newProvider, newService, deskStateFromView, deskToEdit };
   if (typeof globalThis !== "undefined") globalThis.AdminCore = core;
   if (typeof document === "undefined" || !document.getElementById("app")) return; // node: the logic only
 
@@ -231,7 +326,8 @@
     const list = el("ul", { class: "shops" });
     for (const shop of r.data) {
       const open = el("button", { type: "button", text: shop.editable ? "Edit" : "View", on: { click: () => showShop(shop.id) } });
-      list.append(el("li", {}, el("strong", { text: shop.name }), document.createTextNode(` (${shop.id}) `), open,
+      const kind = shop.job === "front_desk" ? ", a front desk" : "";
+      list.append(el("li", {}, el("strong", { text: shop.name }), document.createTextNode(` (${shop.id}${kind}) `), open,
                      shop.error ? el("div", { class: "error", text: shop.error }) : null));
     }
     app.append(el("section", { class: "card" }, el("h2", { text: me.role === "admin" ? "Shops" : "Your shop" }), list));
@@ -240,7 +336,11 @@
   }
 
   function newShopForm() {
-    const shop = { id: "", name: "", currency: "PKR", timezone: "Asia/Karachi" };
+    const shop = { id: "", name: "", currency: "PKR", timezone: "Asia/Karachi", job: "talk_to_order", provider_word: "doctor" };
+    const word = input("doctor", (v) => { shop.provider_word = v; }, "text", { disabled: true });
+    const kind = el("select", { on: { change: (e) => { shop.job = e.target.value; word.disabled = shop.job !== "front_desk"; } } },
+      el("option", { value: "talk_to_order", text: "A shop (orders from a menu)" }),
+      el("option", { value: "front_desk", text: "A front desk (appointments: a clinic, a dentist)" }));
     const status = message();
     return el("form", { class: "card", on: { submit: async (e) => {
       e.preventDefault();
@@ -248,13 +348,15 @@
       if (r.ok) showShop(r.data.id);
       else say(status, (r.data && r.data.message) || "Not made.", false);
     } } },
-      el("h2", { text: "A new shop" }),
+      el("h2", { text: "A new shop or front desk" }),
+      field("Kind", kind),
       el("div", { class: "row" },
          field("Id", input("", (v) => { shop.id = v; }), "Lowercase letters, digits and _, such as corner_cafe. It cannot change later."),
          field("Name", input("", (v) => { shop.name = v; })),
          field("Currency", input("PKR", (v) => { shop.currency = v; })),
-         field("Time zone", input("Asia/Karachi", (v) => { shop.timezone = v; }))),
-      el("div", { class: "actions" }, el("button", { type: "submit", class: "primary", text: "Make the shop" })),
+         field("Time zone", input("Asia/Karachi", (v) => { shop.timezone = v; })),
+         field("Its providers are called", word, "A front desk only: doctor, dentist...")),
+      el("div", { class: "actions" }, el("button", { type: "submit", class: "primary", text: "Make it" })),
       status);
   }
 
@@ -264,6 +366,7 @@
     const r = await api("GET", `/api/admin/shops/${encodeURIComponent(shopId)}`);
     if (!r.ok) { app.append(el("p", { text: (r.data && r.data.message) || "The shop could not be opened." })); return; }
     const view = r.data;
+    if (view.job === "front_desk") { await showDesk(shopId, view, note); return; }
     const state = stateFromView(view);
     let version = view.version;
     const admin = me.role === "admin";
@@ -361,6 +464,121 @@
     if (editable) app.append(await historyCard(shopId, () => version, status));
     if (editable && admin) app.append(await ownersCard(shopId));
     if (editable || admin) app.append(sitesCard(shopId, view.sites || [], admin && editable, editable));
+  }
+
+  // spec 025: one front desk
+  async function showDesk(shopId, view, note) {
+    const state = deskStateFromView(view);
+    let version = view.version;
+    const admin = me.role === "admin";
+    const editable = view.editable;
+    const status = message();
+    const word = state.details.provider_word || "provider";
+    const people = el("div");
+    const offered = el("div");
+
+    function week(hours, hint) {
+      return el("div", { class: "row" }, ...DAYS.map((day) => field(DAY_NAMES[day], input(hours[day], (v) => { hours[day] = v; }), hint)));
+    }
+
+    function details() {
+      const d = state.details;
+      const set = (k) => (v) => { d[k] = v; };
+      return el("section", { class: "card" }, el("h2", { text: "The business" }),
+        el("div", { class: "row" },
+           field("Name", input(d.name, set("name"))),
+           field("Address", input(d.address, set("address"))),
+           field("Phone", input(d.phone, set("phone")), "Given to callers when nobody can be told"),
+           field("Staff WhatsApp number", input(d.staff_whatsapp, set("staff_whatsapp")), "Where callers' questions go, like 0300 1234567"),
+           field("The providers are called", input(d.provider_word, set("provider_word")), "doctor, dentist...")),
+        el("h3", { text: "When the front desk is staffed" }),
+        el("p", { class: "hint", text: "One range a day, like 09:00-21:00; empty when closed. The assistant answers at any time." }),
+        week(d.hours),
+        el("h3", { text: "Booking" }),
+        el("div", { class: "row" },
+           field("Notice (minutes)", input(state.booking.notice_minutes, (v) => { state.booking.notice_minutes = v; }, "number", { min: "0" }),
+                 "How soon a new booking may start"),
+           field("Days ahead", input(state.booking.days_ahead, (v) => { state.booking.days_ahead = v; }, "number", { min: "1" }))),
+        el("p", { class: "hint", text: view.calendar === "google" ? "Bookings: Google Calendar."
+          : "Bookings: kept in a file on the server (ask the admin to link a Google Calendar)." }),
+        admin ? el("div", {},
+          el("h3", { text: "Only the admin changes these" }),
+          el("div", { class: "row" },
+             field("Emergency number", input(state.emergency.number, (v) => { state.emergency.number = v; })),
+             field("Currency", input(state.currency, (v) => { state.currency = v; })),
+             field("Time zone", input(state.timezone, (v) => { state.timezone = v; })),
+             ...Object.keys(state.limits).map((k) => field(k.replaceAll("_", " "), input(String(state.limits[k]), (v) => { state.limits[k] = v; }, "number")))),
+          field("Words that mean an emergency", input(state.emergency.words, (v) => { state.emergency.words = v; }), "Separated by commas"))
+          : el("p", { class: "hint", text: `Emergency number ${state.emergency.number}; currency ${state.currency}; time zone ${state.timezone}. Only the admin changes these.` }));
+    }
+
+    function drawPeople() {
+      clear(people);
+      for (const p of state.providers) {
+        const set = (k) => (v) => { p[k] = v; };
+        people.append(el("section", { class: "card" },
+          el("div", { class: "row" },
+             field("Name", input(p.name, (v) => { p.name = v; drawServices(); })), // the services' ticks show the name
+             field("Role", input(p.role, set("role")), "What they do, as callers ask"),
+             field("Fee", input(p.fee, set("fee"), "number", { min: "0" })),
+             field("Other names", input(p.also, set("also")), "As callers say them, separated by commas")),
+          el("p", { class: "hint", text: p.saved ? `Id ${p.id}: bookings know them by it.` : "The id is made from the name when saved." }),
+          el("p", { class: "hint", text: "Hours: ranges like 10:00-14:00, 16:00-20:00; empty on days off." }),
+          week(p.hours),
+          el("div", { class: "actions" }, el("button", { type: "button", text: `Remove this ${word}`, on: { click: () => {
+            const warning = p.saved ? "Bookings with them stay in the calendar: move or cancel them there. Remove them?" : "Remove them?";
+            if (typeof window.confirm === "function" && !window.confirm(warning)) return;
+            state.providers.splice(state.providers.indexOf(p), 1);
+            for (const s of state.services) s.providers = s.providers.filter((key) => key !== p.key);
+            drawPeople(); drawServices();
+            if (p.saved) say(status, `Removed ${p.name}: bookings with them stay in the calendar; move or cancel them there. Save to keep the change.`, true);
+          } } }))));
+      }
+      people.append(el("div", { class: "actions" }, el("button", { type: "button", text: `Add a ${word}`, on: { click: () => {
+        state.providers.push(newProvider()); drawPeople(); drawServices(); } } })));
+    }
+
+    function drawServices() {
+      clear(offered);
+      const rows = el("tbody");
+      for (const s of state.services) {
+        const set = (k) => (v) => { s[k] = v; };
+        const ticks = el("td", {}, ...state.providers.map((p) => el("label", {},
+          el("input", { type: "checkbox", checked: s.providers.includes(p.key), on: { change: (e) => {
+            s.providers = e.target.checked ? [...s.providers, p.key] : s.providers.filter((key) => key !== p.key); } } }),
+          document.createTextNode(` ${p.name || "(no name yet)"}`))));
+        rows.append(el("tr", {},
+          el("td", {}, input(s.name, set("name"))),
+          el("td", {}, input(s.minutes, set("minutes"), "number", { min: "5" })),
+          el("td", {}, input(s.fee, set("fee"), "number", { min: "0", placeholder: "the provider's" })),
+          ticks,
+          el("td", {}, el("button", { type: "button", text: "Remove", on: { click: () => { state.services.splice(state.services.indexOf(s), 1); drawServices(); } } }))));
+      }
+      offered.append(el("section", { class: "card" }, el("h2", { text: "Services" }),
+        el("p", { class: "hint", text: `An empty fee means the ${word}'s own fee.` }),
+        el("table", {}, el("thead", {}, el("tr", {}, ...["Service", "Minutes", "Fee", `${word[0].toUpperCase()}${word.slice(1)}s`, ""].map((t) => el("th", { text: t })))), rows),
+        el("div", { class: "actions" }, el("button", { type: "button", text: "Add a service", on: { click: () => { state.services.push(newService()); drawServices(); } } }))));
+    }
+
+    async function save() {
+      let edit;
+      try { edit = deskToEdit(state, admin); } catch (e) { say(status, e.message, false); return; }
+      const r = await api("POST", `/api/admin/shops/${encodeURIComponent(shopId)}`, { edit, version });
+      if (r.ok) { version = r.data.version; showShop(shopId, "Saved. The next call uses it."); }
+      else say(status, (r.data && r.data.message) || "Not saved.", false);
+    }
+
+    app.append(el("div", { class: "actions" }, el("button", { type: "button", text: "Back to the shops", on: { click: showShops } })));
+    app.append(el("h2", { text: `${view.details.name || shopId} (${shopId}), a front desk` }));
+    if (!editable) app.append(el("p", { class: "hint", text: "A sample business: shown here, changed only in the repository." }));
+    app.append(details());
+    app.append(el("h2", { text: `${word[0].toUpperCase()}${word.slice(1)}s` }), people, offered);
+    drawPeople();
+    drawServices();
+    if (editable) app.append(el("div", { class: "actions" }, el("button", { type: "button", class: "primary", text: "Save", on: { click: save } })), status);
+    if (note) say(status, note, true);
+    if (editable) app.append(await historyCard(shopId, () => version, status));
+    if (editable && admin) app.append(await ownersCard(shopId));
   }
 
   function sitesCard(shopId, sites, admin, editable) {

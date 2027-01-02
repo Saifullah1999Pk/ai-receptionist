@@ -59,3 +59,14 @@ FR-009, FR-010 T002; FR-011 T003; FR-012 T007, T008; FR-013 T005, T007, T008; SC
 T003; SC-004 T002; SC-005 T011). Two findings, fixed: the design said the server's staff number follows the
 `sample:` flag while the plan decides by where the business was read (the design now says the plan's, the safer);
 FR-013's "samples cannot be changed" had no test (added to T005). No constitution conflict.
+
+## The page in a real browser (T008)
+
+Headless Edge (playwright-core, outside the repository) against the real web app (admin panel and call API, an empty
+shops folder, the suite's fake LiveKit): the admin signs in, picks "A front desk", makes a dentist with the provider
+word "dentist"; the editor says "Bookings: kept in a file on the server"; the admin fills in the address, phone, staff
+number, Monday desk hours, adds a dentist (name, role, fee, two Monday ranges) and a service ticked for them, and
+saves: "Saved. The next call uses it.", the dentist shown with the id `dr-hina-aslam`, and `/api/livekit/jobs`
+offers the business under the front desk. Overlapping hours are refused with the reason; removing the dentist warns
+that their bookings stay in the calendar. No page errors. Found and fixed while writing it: a service's tick boxes
+showed a new provider's name only after a redraw; they now follow the name as it is typed.
