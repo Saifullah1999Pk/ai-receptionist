@@ -68,12 +68,13 @@ A front desk answers a business's calls about its providers, fees and hours, and
 - **Where bookings go:** the page says "Google Calendar" when the server has a calendar for the business's id
   (`ORDER_AGENT_CALENDARS`, [docs/clinic.md](clinic.md)), else "a file on the server". Linking a calendar is done on
   the server.
-- Front desks have no websites list: the widget is for shops only, for now.
+- **Websites:** a front desk has a list of websites that may use the widget ("Talk to reception"), kept as a
+  shop's is (below; spec 026).
 
 ## Websites that may use the widget
 
-A shop's own website can start talk-to-order calls with the widget ([docs/widget.md](widget.md)) only if its address
-is on the shop's list: **only the admin changes the list**, under "Websites that may use the widget" at the foot of the
+A shop's own website can start talk-to-order calls with the widget ([docs/widget.md](widget.md)), and a front desk's
+website its front-desk calls, only if its address is on that business's list: **only the admin changes the list**, under "Websites that may use the widget" at the foot of the
 shop; the owner sees it. One address per line, as the browser shows it (`https://shop.example.com`; `http://` only for
 `localhost`, for testing; no path). The next call uses a change. An empty list means the widget works only on our own
 pages. A sample shop's list is changed only in the repository (`sites.yaml` in its folder).
