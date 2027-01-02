@@ -13,7 +13,7 @@ Each task: write the tests, see them fail, write the code, see everything pass, 
 - [x] T002 [US1] [US2] `tests/test_widget_other_sites.py` (RED): a cross-site front-desk start allowed and readable
   for a listed origin and its business; refused for an unlisted origin, another business, a site on a shop's list,
   and a shop start from a clinic's site; the preflight for a clinic's site; the limit shared; then `web.py` (GREEN).
-- [ ] T003 [US1] `tests/js/` check of `widget.js` in node with a fake page (RED): `FrontDesk.start` asks for a
+- [x] T003 [US1] `tests/js/` check of `widget.js` in node with a fake page (RED): `FrontDesk.start` asks for a
   `front_desk` call for its business, says "Talk to reception", registers no cart RPC; `TalkToOrder.start` as before;
   a second start ignored; then `widget.js` (GREEN).
 

@@ -11,6 +11,13 @@
 // Optional: cartItems() gives what the cart already holds, in the order's item format; before reading the order back
 // the agent asks for it (RPC "order-agent.cart_items") and says it (FR-021). Without it the answer is {items: null}.
 // Every piece of text from the server or the call goes onto the page with textContent, never as HTML.
+//
+// Spec 026: a clinic's website uses the same script for its front desk, with no cart:
+//
+//   <script>FrontDesk.start({ business: "<business id>" });</script>
+//
+// It adds a "Talk to reception" button that starts a front-desk call for that business. One start per page: a
+// second one is ignored.
 
 (function () {
   "use strict";
@@ -18,13 +25,17 @@
   const SCRIPT = document.currentScript;
   const SERVER = SCRIPT ? new URL(SCRIPT.src).origin : location.origin;
   const CLIENT_PATH = "/livekit/vendor/livekit-client.esm.mjs";
-  const JOB_ID = "talk_to_order";
+  const SHOP = { job: "talk_to_order", label: "Talk to order", cart: true, hint: "Say what you would like.",
+                 unreachable: "The ordering assistant cannot be reached. Please try again." };
+  const DESK = { job: "front_desk", label: "Talk to reception", cart: false, hint: "How can we help?",
+                 unreachable: "The assistant cannot be reached. Please try again." };
   const ADD_TO_CART = "order-agent.add_to_cart";
   const CART_ITEMS = "order-agent.cart_items";
   const RESULT_TOPIC = "order-agent.call_result";
   const AGENT_JOIN_MS = 20000;
 
   let options = null;
+  let mode = null; // SHOP or DESK, with the choice: which call the button starts
   let ui = null;
   let call = null; // { room, done, joined, timer }
 
@@ -71,12 +82,12 @@
     style.textContent = STYLE;
     document.head.append(style);
     const root = make("div", "tto");
-    const button = make("button", "tto-button", "Talk to order");
+    const button = make("button", "tto-button", mode.label);
     button.type = "button";
     const panel = make("div", "tto-panel");
     panel.hidden = true;
     const head = make("div", "tto-head");
-    const title = make("strong", null, "Talk to order");
+    const title = make("strong", null, mode.label);
     const end = make("button", "tto-end", "End call");
     end.type = "button";
     head.append(title, end);
@@ -129,10 +140,10 @@
       response = await fetch(SERVER + "/api/livekit/join", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ job_id: JOB_ID, choice_id: options.shop }),
+        body: JSON.stringify({ job_id: mode.job, choice_id: mode.choice }),
       });
     } catch {
-      throw new Error("The ordering assistant cannot be reached. Please try again.");
+      throw new Error(mode.unreachable);
     }
     let body = null;
     try {
@@ -151,7 +162,7 @@
     if (current.done || current.joined) return;
     current.joined = true;
     clearTimeout(current.timer);
-    status("Listening. Say what you would like.");
+    status("Listening. " + mode.hint);
   }
 
   async function startCall() {
@@ -182,8 +193,10 @@
     const { Room, RoomEvent } = client;
     const room = new Room();
     current.room = room;
-    room.registerRpcMethod(ADD_TO_CART, answerOrder);
-    room.registerRpcMethod(CART_ITEMS, answerCartItems);
+    if (mode.cart) { // a front desk's call has no cart (spec 026)
+      room.registerRpcMethod(ADD_TO_CART, answerOrder);
+      room.registerRpcMethod(CART_ITEMS, answerCartItems);
+    }
     room.registerTextStreamHandler("lk.transcription", async (reader, participant) => {
       const attributes = (reader.info && reader.info.attributes) || {};
       const id = attributes["lk.segment_id"] || reader.info.id;
@@ -239,7 +252,7 @@
     if (current.room) current.room.disconnect().catch(() => {});
     status(message);
     ui.button.disabled = false;
-    ui.button.textContent = "Talk to order again";
+    ui.button.textContent = mode.label + " again";
     ui.end.textContent = "Close";
   }
 
@@ -250,6 +263,19 @@
         throw new Error("TalkToOrder.start needs {shop, onOrder}");
       }
       options = given;
+      mode = { ...SHOP, choice: given.shop };
+      ui = build();
+    },
+  };
+
+  window.FrontDesk = {
+    start(given) {
+      if (ui) return;
+      if (!given || typeof given.business !== "string" || !given.business) {
+        throw new Error("FrontDesk.start needs {business}");
+      }
+      options = given;
+      mode = { ...DESK, choice: given.business };
       ui = build();
     },
   };
