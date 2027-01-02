@@ -91,3 +91,23 @@ cola in your cart". Return the items in the same format as `order.items`, or lea
 3. Open `http://localhost:8000` in Chrome or Edge, press "Talk to order", allow the microphone, and order.
 
 A complete small page to start from, with its own cart: [examples/other-site/index.html](../examples/other-site/index.html).
+
+## A clinic's website: "Talk to reception" (spec 026)
+
+A clinic, a dentist or another business with a front desk uses the same script. The button says "Talk to reception";
+the caller talks to the business's front desk (its providers, hours, fees and appointments, as on our call page), and
+there is no cart, so the page gives nothing but the business's id:
+
+```html
+<script src="https://OUR-SERVER/shop-files/widget.js"></script>
+<script>
+  FrontDesk.start({ business: "pearl_dental" });
+</script>
+```
+
+Ask us for the same things as a shop: the business's id, your website's addresses on its list, and our server's
+address. Everything under "Good to know" and "Testing on your own machine" applies as written, with "Talk to
+reception" for "Talk to order". Use one start per page (`TalkToOrder.start` or `FrontDesk.start`); a second is
+ignored. The assistant asks a caller for their name and WhatsApp number only to book, change a booking or pass a
+question on, and never gives medical advice. A page to start from:
+[examples/other-site/clinic.html](../examples/other-site/clinic.html).

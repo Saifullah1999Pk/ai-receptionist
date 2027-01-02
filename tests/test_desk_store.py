@@ -252,11 +252,28 @@ def test_a_sample_front_desk_is_read_only(tmp_path):
         store.save("demo_clinic", _edit(), view.version, admin=True)
 
 
-def test_the_websites_of_a_front_desk_cannot_be_set(tmp_path):
+# Changed (reason): spec 026 gives front desks a websites list; until then it was refused here.
+def test_the_admin_sets_a_front_desks_websites_and_the_owner_cannot(tmp_path):
     store = _saved(tmp_path)
-    with pytest.raises(StoreError, match="front desk"):
-        store.save_sites(ID, ["https://pearl.example.com"], admin=True)
-    assert not (_folder(tmp_path) / "sites.yaml").exists()
+    assert store.read(ID).sites == []
+    assert store.save_sites(ID, ["https://Pearl.Example.com/"], admin=True) == ["https://pearl.example.com"]
+    assert store.read(ID).sites == ["https://pearl.example.com"]
+    assert load_business(_folder(tmp_path)).allowed_sites == ("https://pearl.example.com",)
+    before = _files(_folder(tmp_path))
+    with pytest.raises(StoreError, match="Only the admin"):
+        store.save_sites(ID, [], admin=False)
+    with pytest.raises(StoreError):
+        store.save_sites(ID, ["ftp://pearl.example.com"], admin=True)
+    assert _files(_folder(tmp_path)) == before
+    with pytest.raises(StoreError, match="sample"):
+        store.save_sites("demo_clinic", ["https://pearl.example.com"], admin=True)
+
+
+def test_a_front_desks_websites_survive_its_saves(tmp_path):
+    store = _saved(tmp_path)
+    store.save_sites(ID, ["https://pearl.example.com"], admin=True)
+    store.save(ID, _edit(phone="042 999 888 777"), store.read(ID).version, admin=False)
+    assert store.read(ID).sites == ["https://pearl.example.com"]
 
 
 def test_menus_still_save_as_before(tmp_path):

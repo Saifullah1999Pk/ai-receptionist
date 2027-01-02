@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from order_agent.model.matching import normalise
 from order_agent.model.package import PackageError, package_folders, read_header, read_model
 from order_agent.model.phone_numbers import whatsapp_number
+from order_agent.model.sites import SITES_FILE, Sites
 from order_agent.model.vertical import Policies
 
 FRONT_DESK = "front_desk"
@@ -257,6 +258,7 @@ class Business(BaseModel):
     practice: Practice
     policies: DeskPolicies
     folder: Path
+    allowed_sites: tuple[str, ...] = ()  # spec 026: websites that may start its calls with the widget
 
 
 def _read(folder: Path, name: str, model: type[BaseModel]) -> Any:
@@ -270,8 +272,9 @@ def load_business(folder: Path) -> Business:
     policies: DeskPolicies = _read(folder, package.policies, DeskPolicies)
     if practice.id != package.id:
         raise PracticeError(f"{folder.name}/{package.details}: id {practice.id!r} is not the package's id {package.id!r}")
+    sites = _read(folder, SITES_FILE, Sites).allowed_sites if (folder / SITES_FILE).is_file() else ()
     return Business(id=package.id, kind=package.kind, job=package.job, capabilities=package.capabilities,
-                    practice=practice, policies=policies, folder=folder)
+                    practice=practice, policies=policies, folder=folder, allowed_sites=sites)
 
 
 def missing_parts(raw: Any) -> list[str]:

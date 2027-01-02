@@ -14,7 +14,7 @@ from order_agent.config import Settings
 from order_agent.heads.livekit.web import (TOO_MANY_TEXT, CallStarts, JoinApi, LiveKitCalls, LiveKitPageFile,
                                            PhoneCallApi, ShopFile)
 from order_agent.heads.shared.call_slot import CallSlot
-from order_agent.jobs.registry import HELP_LINE, TALK_TO_ORDER, JobRegistry
+from order_agent.jobs.registry import FRONT_DESK, HELP_LINE, TALK_TO_ORDER, JobRegistry
 
 ROOT = Path(__file__).resolve().parent.parent
 LISTED = "https://pizza.example.com"
@@ -286,3 +286,59 @@ def test_ipv4_callers_seen_as_ipv6_are_counted_one_by_one():
     starts.started("::ffff:1.2.3.4")
     assert not starts.allowed("::ffff:1.2.3.4") and not starts.allowed("1.2.3.4")
     assert starts.allowed("::ffff:5.6.7.8") and starts.allowed("::1")
+
+
+# --- spec 026: a clinic's website starts its front desk's calls
+
+CLINIC = "https://clinic.example.com"
+
+
+def with_desks(rig: "Rig", tmp_path: Path) -> "Rig":
+    """Two front desks beside the shops: pearl_dental lists CLINIC, zest_dental lists nothing."""
+    for business_id, sites in (("pearl_dental", [CLINIC]), ("zest_dental", [])):
+        folder = tmp_path / "shops" / business_id
+        shutil.copytree(ROOT / "tests" / "fixtures" / "verticals" / "dentist", folder)
+        for name in ("vertical.yaml", "practice.yaml"):
+            path = folder / name
+            path.write_text(path.read_text(encoding="utf-8").replace("test_dentist", business_id), encoding="utf-8")
+        (folder / "sites.yaml").write_text(json.dumps({"allowed_sites": sites}), encoding="utf-8")
+    return rig
+
+
+def desk(business_id: str = "pearl_dental") -> dict:
+    return {"job_id": FRONT_DESK, "choice_id": business_id}
+
+
+async def test_a_listed_clinic_site_starts_its_front_desk_and_may_read_the_pass(tmp_path):
+    rig = with_desks(Rig(tmp_path), tmp_path)
+    response = await rig.join(desk(), origin=CLINIC)
+    assert response.status == 200 and response.json()["token"]
+    assert response.headers["access-control-allow-origin"] == CLINIC and response.headers["vary"] == "Origin"
+
+
+@pytest.mark.parametrize("body, origin", [
+    (desk(), OTHER),                                       # on no list
+    (desk("zest_dental"), CLINIC),                         # another clinic
+    ({"job_id": TALK_TO_ORDER, "choice_id": "my_pizza"}, CLINIC),  # a clinic's site starting a shop's call
+    (desk(), LISTED),                                      # a shop's site starting a clinic's call
+    ({"job_id": HELP_LINE, "choice_id": "pearl_dental"}, CLINIC),  # another job
+    ({"job_id": FRONT_DESK, "choice_id": "nowhere"}, CLINIC),
+], ids=["unlisted", "another clinic", "shop from clinic site", "clinic from shop site", "help line", "unknown"])
+async def test_every_other_cross_site_front_desk_start_is_refused(tmp_path, body, origin):
+    rig = with_desks(Rig(tmp_path), tmp_path)
+    response = await rig.join(body, origin=origin)
+    assert response.status == 403 and "access-control-allow-origin" not in response.headers
+    assert rig.lk.calls("create_dispatch") == []  # no call was started
+
+
+async def test_the_preflight_says_yes_to_a_clinics_site(tmp_path):
+    rig = with_desks(Rig(tmp_path), tmp_path)
+    assert (await rig.join(origin=CLINIC, method="OPTIONS")).status == 204
+    assert (await rig.join(origin=OTHER, method="OPTIONS")).status == 403
+
+
+async def test_front_desk_and_shop_starts_share_one_count(tmp_path):
+    rig = with_desks(Rig(tmp_path, limit=2), tmp_path)
+    assert (await rig.join(desk(), origin=CLINIC)).status == 200
+    assert (await rig.join(origin=LISTED)).status == 200
+    assert (await rig.join(desk(), origin=CLINIC)).status == 429

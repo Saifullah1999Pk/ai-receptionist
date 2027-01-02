@@ -1,0 +1,26 @@
+<!doctype html>
+<!--
+  A clinic's own website, on another address, written only from docs/widget.md's front-desk section (spec 026).
+  Replace https://OUR-SERVER with our server's address and pearl_dental with your business's id; serve it from an
+  address on your business's list (for testing: python -m http.server 8000, with http://localhost:8000 on the list).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pearl Dental (an example site)</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+  </style>
+</head>
+<body>
+  <h1>Pearl Dental</h1>
+  <p>An example of a clinic's own website. Press "Talk to reception" at the bottom right to ask about our dentists,
+     hours and fees, or to book, move or cancel an appointment.</p>
+
+  <script src="https://OUR-SERVER/shop-files/widget.js"></script>
+  <script>
+    FrontDesk.start({ business: "pearl_dental" });
+  </script>
+</body>
+</html>
