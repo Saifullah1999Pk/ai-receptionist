@@ -36,7 +36,7 @@ text-mode call on Gemini's free tier); no Ollama.
 
 ## Phase 4: The web head and the page (US1, US2, US3, US4)
 
-- [ ] T007 `tests/test_admin_web.py` (RED): create with `job` and `provider_word`; read answers the DeskView with
+- [x] T007 `tests/test_admin_web.py` (RED): create with `job` and `provider_word`; read answers the DeskView with
   `calendar` ("google" only with a calendar for the id and a key file); an owner sees only their own front desk; the
   sites endpoint refuses a front desk; then `order_agent/heads/livekit/admin.py` (GREEN).
 - [ ] T008 `tests/js/admin_check.mjs` via `tests/test_admin_page_js.py` (RED): `parseRanges`, `formatRanges`,

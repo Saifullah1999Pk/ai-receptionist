@@ -21,7 +21,7 @@ from loguru import logger
 from order_agent.config import Settings
 from order_agent.shops.accounts import AccountError, Accounts, Identity
 from order_agent.shops.sessions import SESSION_HOURS, Sessions
-from order_agent.shops.store import ShopStore, Stale, StoreError
+from order_agent.shops.store import TALK, DeskView, ShopStore, Stale, StoreError
 
 SESSION_COOKIE = "ra_admin"
 SIGN_INS_AT_ONCE = 2  # each checks a password slowly on purpose, in a thread
@@ -52,6 +52,9 @@ class AdminPanel:
         self.sign_ins = asyncio.Semaphore(SIGN_INS_AT_ONCE)
         self.sign_ins_waiting = 0  # beyond SIGN_INS_WAITING a sign-in is told at once to try later, not queued
         self.sign_ins_from: dict[str, int] = {}  # in hand per address (the event loop only: no lock needed)
+
+    def settings(self) -> Settings:
+        return self._settings()
 
     def parts(self) -> tuple[ShopStore, Accounts, Sessions]:
         if self._parts is None:
@@ -279,7 +282,9 @@ def _create(request: _Request):
     if request.who.role != "admin":
         raise _Answer(403, "forbidden", "Only the admin can do that.")
     store, _, _ = request.panel.parts()
-    view = store.create(request.field("id"), request.field("name"), request.field("currency"), request.field("timezone"))
+    job, word = request.field("job"), request.field("provider_word")
+    view = store.create(request.field("id"), request.field("name"), request.field("currency"), request.field("timezone"),
+                        job=TALK if job is None else job, provider_word="doctor" if word is None else word)
     logger.info(f"Admin panel: {request.who.user} made the shop {view.id!r}")
     return 201, asdict(view), []
 
@@ -293,7 +298,11 @@ def _read_shop(request: _Request):
         raise _Answer(404, "not_found", "There is no such shop.") from None
     if request.who.role == "owner" and not view.editable:
         raise _Answer(404, "not_found", "There is no such shop.")
-    return 200, asdict(view), []
+    data = asdict(view)
+    if isinstance(view, DeskView):  # spec 025 FR-012: where its bookings go, with no calendar id or key shown
+        settings = request.panel.settings()
+        data["calendar"] = "google" if settings.calendars.get(shop_id) and settings.google_key_file else "file"
+    return 200, data, []
 
 
 def _save_shop(request: _Request):
