@@ -1,0 +1,8 @@
+# What a new front desk starts with (spec 025): the emergency line and the booking rules. The admin changes the
+# emergency number and words for a business; its owner changes the booking rules.
+emergency:
+  number: "1122"
+  words: [chest pain, can't breathe, cannot breathe, not breathing, trouble breathing, difficulty breathing, short of breath, unconscious, fainted, bleeding heavily, a lot of blood, heart attack, stroke, seizure, poisoned, overdose, choking, kill myself, suicide]
+booking:
+  notice_minutes: 60
+  days_ahead: 14

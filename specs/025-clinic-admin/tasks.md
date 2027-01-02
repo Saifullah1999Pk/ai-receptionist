@@ -19,18 +19,18 @@ text-mode call on Gemini's free tier); no Ollama.
 
 ## Phase 2: User Stories 1 and 2 - the admin makes a clinic, the owner keeps it (P1)
 
-- [ ] T004 [US1] `tests/test_desk_store.py` (RED): `create(..., job="front_desk", provider_word=...)` writes the
+- [x] T004 [US1] `tests/test_desk_store.py` (RED): `create(..., job="front_desk", provider_word=...)` writes the
   folder whole (vertical, standard policies, practice from the standard file, owners); ids used by any shop, clinic or
   sample refused; `entries()` lists it with `job` and the "needs" line; the menu side unchanged for shops; then
   `order_agent/shops/store.py`, `standard/front-desk-policies.yaml`, `standard/front-desk-practice.yaml` (GREEN).
-- [ ] T005 [US2] `tests/test_desk_store.py` (RED): `read()` gives a `DeskView`; `save()` of details, providers,
+- [x] T005 [US2] `tests/test_desk_store.py` (RED): `read()` gives a `DeskView`; `save()` of details, providers,
   services and booking after the agent's checks; ids kept and made (FR-007); every refused save (a rule broken, stale,
   unknown part) leaves the files byte-for-byte (SC-002); history of the practice and `restore()`; `save_sites`
   refused for a front desk; a sample front desk read-only (FR-013); then `store.py` (GREEN).
 
 ## Phase 3: User Story 3 - the safety rules stay the admin's (P2)
 
-- [ ] T006 [US3] `tests/test_desk_store.py` (RED): an owner's change of the emergency number or words, currency,
+- [x] T006 [US3] `tests/test_desk_store.py` (RED): an owner's change of the emergency number or words, currency,
   time zone or limits refused with nothing written, by a save and by a restore; the admin's works, and the limits
   reach `policies.yaml`; then `store.py` (GREEN).
 
