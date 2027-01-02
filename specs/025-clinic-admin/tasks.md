@@ -51,7 +51,7 @@ text-mode call on Gemini's free tier); no Ollama.
   a second call; recorded in research.md.
 - [x] T010 `docs/admin-panel.md` (front desks), `docs/clinic.md` (the staff number per business, the panel),
   README (what works, the count).
-- [ ] T011 Full suite; secrets scan; push; pull request; review; fixes. No merge without Saif's OK.
+- [x] T011 Full suite; secrets scan; push; pull request; review; fixes. No merge without Saif's OK.
 
 ## Dependencies
 
