@@ -26,7 +26,7 @@ from order_agent.jobs.restaurant_order.request import menu_request
 from order_agent.jobs.restaurant_order.result import rupees
 from order_agent.jobs.talk_to_order.job import TalkToOrderJob
 from order_agent.model.package import package_folders, read_header
-from order_agent.model.practice import FRONT_DESK, Business, list_businesses
+from order_agent.model.practice import FRONT_DESK, Business, list_businesses, load_business
 from order_agent.model.restaurant import GoalInput, Restaurant, brief_from_restaurant, list_restaurants
 from order_agent.model.vertical import Vertical, VerticalError, list_verticals, load_vertical
 
@@ -225,6 +225,11 @@ class _NoCart:
         raise AssertionError("a check builds the job, it sends nothing")
 
 
+def _sample_ids(verticals_dir: Path) -> set[str]:
+    """The ids of every sample, of both kinds: a shops-folder folder may not take one (the review of 2027-01-02)."""
+    return {read_header(f).id for f in package_folders(verticals_dir)} if verticals_dir.is_dir() else set()
+
+
 class _TalkToOrder:
     """The samples (the repository's ``verticals/``, strict: a broken one stops the start, FR-009 of spec 015) and the
     shops folder the admin panel edits (spec 021): there each shop loads on its own, and one that fails, or whose id is
@@ -244,6 +249,11 @@ class _TalkToOrder:
         folders = sorted(p.parent for p in self.shops_dir.glob("*/vertical.yaml")) if self.shops_dir.is_dir() else []
         for folder in folders:
             try:
+                job = read_header(folder).job
+                if job == FRONT_DESK:
+                    continue  # the front desk's (spec 025 FR-010): neither a shop nor a broken one
+                if job not in KNOWN_JOBS:
+                    raise ValueError(f"job {job!r} does not exist (the jobs are: {', '.join(KNOWN_JOBS)})")
                 shop = load_vertical(folder)
                 TalkToOrderJob(shop, _NoCart())  # the agent's start check, per shop: one that fails is skipped
             except Exception as exc:  # noqa: BLE001 - anything one shop's files do must not stop the others (FR-008)
@@ -262,7 +272,7 @@ class _TalkToOrder:
 
     def _shops(self) -> list[Vertical]:
         samples = self._samples()
-        shops, _ = self._folder_shops({s.id for s in samples})
+        shops, _ = self._folder_shops(_sample_ids(self.verticals_dir))
         return sorted([*samples, *shops], key=lambda v: v.id)
 
     def shop_sites(self, shop_id: str) -> tuple[str, ...]:
@@ -275,7 +285,7 @@ class _TalkToOrder:
 
     def problems(self) -> dict[str, str]:
         """The shops in the shops folder that are skipped, by folder name, with the reason."""
-        return self._folder_shops({s.id for s in self._samples()})[1]
+        return self._folder_shops(_sample_ids(self.verticals_dir))[1]
 
     def page_data(self, now: datetime | None = None) -> dict:
         shops = self._shops()
@@ -318,7 +328,7 @@ class _TalkToOrder:
         return TalkToOrderJob(self.shop(request.choice_id), connector)
 
 
-# --- the front desk (spec 023): a business's phone line, from its folder in verticals/
+# --- the front desk (spec 023): a business's phone line, from its folder in verticals/ or the shops folder (spec 025)
 
 FRONT_DESK_TITLE = "Call a business's front desk"
 FRONT_DESK_HELP = "You call the business. The agent answers, books and changes appointments, and passes questions on."
@@ -350,13 +360,60 @@ def _business_choice(business: Business) -> dict:
 
 
 class _FrontDesk:
-    def __init__(self, verticals_dir: Path, clock: Callable[[], datetime] | None = None) -> None:
+    """The samples (the repository's ``verticals/``, strict: a broken one stops the start) and the shops folder the
+    admin panel edits (spec 025): there each business loads on its own, and one that fails, is not finished, or whose
+    id a sample uses is skipped, with its reason kept for the admin (FR-009)."""
+
+    def __init__(self, verticals_dir: Path, shops_dir: Path | None = None,
+                 clock: Callable[[], datetime] | None = None) -> None:
         self.verticals_dir = verticals_dir
+        self.shops_dir = shops_dir
         self.clock = clock  # None: the real clock (tests give a fixed one)
         self._calendars: dict[str, MemoryCalendar] = {}  # a stand-in calendar per business, for the server's life
+        self._logged: set[tuple[str, str]] = set()
+
+    def _samples(self) -> list[Business]:
+        return list_businesses(self.verticals_dir, FRONT_DESK) if self.verticals_dir.is_dir() else []
+
+    def _folder_businesses(self, taken: set[str]) -> tuple[list[Business], dict[str, str]]:
+        found: list[Business] = []
+        problems: dict[str, str] = {}
+        folders = package_folders(self.shops_dir) if self.shops_dir is not None and self.shops_dir.is_dir() else []
+        for folder in folders:
+            try:
+                if read_header(folder).job != FRONT_DESK:
+                    continue  # talk to order's, which reports its own problems
+            except Exception:  # noqa: BLE001 - a header that cannot be read is reported by talk to order
+                continue
+            try:
+                business = load_business(folder)
+                FrontDeskJob(business, DeskConnectors(MemoryCalendar(), NoMessenger(), None))  # the agent's check
+            except Exception as exc:  # noqa: BLE001 - one business's files must not stop the others (FR-009)
+                problems[folder.name] = str(exc) or type(exc).__name__
+                continue
+            if business.id in taken:
+                problems[folder.name] = f"the id {business.id!r} is already used by another business"
+                continue
+            taken.add(business.id)
+            found.append(business)
+        for business_id, reason in problems.items():
+            if (business_id, reason) not in self._logged:  # read on every request: log each problem once
+                self._logged.add((business_id, reason))
+                logger.warning(f"Business {business_id!r} in {self.shops_dir} is skipped: {reason}")
+        return found, problems
 
     def _businesses(self) -> list[Business]:
-        return list_businesses(self.verticals_dir, FRONT_DESK) if self.verticals_dir.is_dir() else []
+        samples = self._samples()
+        found, _ = self._folder_businesses(_sample_ids(self.verticals_dir))
+        return sorted([*samples, *found], key=lambda b: b.id)
+
+    def problems(self) -> dict[str, str]:
+        """The front desks in the shops folder that are skipped, by folder name, with the reason."""
+        return self._folder_businesses(_sample_ids(self.verticals_dir))[1]
+
+    def _is_sample(self, business: Business) -> bool:
+        """Read from the repository's samples, not the shops folder: decided by where it was read, not by its file."""
+        return Path(business.folder).resolve().parent == Path(self.verticals_dir).resolve()
 
     def page_data(self, now: datetime | None = None) -> dict:
         businesses = self._businesses()
@@ -378,7 +435,7 @@ class _FrontDesk:
             if job not in KNOWN_JOBS:
                 raise ValueError(f"{folder.name}/vertical.yaml: job {job!r} does not exist (the jobs are: "
                                  f"{', '.join(KNOWN_JOBS)})")
-        for business in self._businesses():
+        for business in self._samples():  # the shops folder's are checked, one by one, as they are read
             self._job(business, None, datetime.now().astimezone())
 
     def business(self, business_id: str) -> Business:
@@ -400,7 +457,10 @@ class _FrontDesk:
         connectors = view.get("connectors")
         if connectors is None:  # the head gave some or none: stand-ins for the rest
             calendar = view.get("calendar") or self._calendars.setdefault(business.id, MemoryCalendar())
-            connectors = DeskConnectors(calendar, view.get("messenger") or NoMessenger(), view.get("staff_number"))
+            # Spec 025 FR-011: the business's own staff number; the server's only for the samples, so one business's
+            # callers never reach another's staff
+            staff = business.practice.staff_whatsapp or (view.get("staff_number") if self._is_sample(business) else None)
+            connectors = DeskConnectors(calendar, view.get("messenger") or NoMessenger(), staff)
         return FrontDeskJob(business, connectors) if self.clock is None else FrontDeskJob(business, connectors,
                                                                                           clock=self.clock)
 
@@ -426,7 +486,7 @@ class JobRegistry:
         help_line = _HelpLine(Path(restaurants_dir))
         shops = Path(shops_dir) if shops_dir is not None else Path(os.getenv("ORDER_AGENT_SHOPS_DIR") or "shops")
         talk = self._talk = _TalkToOrder(Path(verticals_dir), shops)
-        desk = self._desk = _FrontDesk(Path(verticals_dir), clock)
+        desk = self._desk = _FrontDesk(Path(verticals_dir), shops, clock)
         self._descriptors = (
             JobDescriptor(
                 job_id=RESTAURANT_ORDER, title=RESTAURANT_TITLE, help=RESTAURANT_HELP,
@@ -467,8 +527,8 @@ class JobRegistry:
         return self._talk.shop(shop_id)
 
     def shop_problems(self) -> dict[str, str]:
-        """The shops folder's shops that are skipped, with why (spec 021 FR-008)."""
-        return self._talk.problems()
+        """The shops folder's shops and front desks that are skipped, with why (spec 021 FR-008, spec 025 FR-009)."""
+        return {**self._talk.problems(), **self._desk.problems()}
 
     def descriptor(self, job_id: str) -> JobDescriptor:
         found = next((d for d in self._descriptors if d.job_id == job_id), None)

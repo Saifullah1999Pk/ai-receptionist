@@ -5,8 +5,9 @@ providers, services, fees, hours and address; books, moves, cancels and confirms
 Google Calendar; sends the caller a WhatsApp message after each change; and, for a practice, never gives medical
 advice: it tells an emergency to call 1122 and passes other clinical questions to the staff on WhatsApp.
 
-The demo business is a made-up clinic, [verticals/clinic/](../verticals/clinic/). A second business of the same kind
-is only a folder: the dentist in [tests/fixtures/verticals/dentist/](../tests/fixtures/verticals/dentist/) runs on the
+The demo business is a made-up clinic, [verticals/clinic/](../verticals/clinic/). Other businesses are made and kept in
+the admin panel ([docs/admin-panel.md](admin-panel.md), spec 025), with no code change. A second business of the same
+kind is only a folder: the dentist in [tests/fixtures/verticals/dentist/](../tests/fixtures/verticals/dentist/) runs on the
 same code. See [verticals/README.md](../verticals/README.md) for the folder and its building blocks, and
 [spec 023](../specs/023-clinic-receptionist/spec.md) for what it must do.
 
@@ -66,7 +67,8 @@ events are, by default). Delete an event to free its time.
    ORDER_AGENT_STAFF_WHATSAPP=03XX XXXXXXX
    ```
 
-   The staff number is where questions are passed; leave it out and the agent gives the clinic's number instead.
+   The staff number is where the sample clinic's questions are passed; leave it out and the agent gives the clinic's
+   number instead. A business made in the admin panel uses its own staff number, set there, and never this one.
 5. **From each of those phones, send the test number a message ("hi") first.** The agent sends plain text messages,
    which WhatsApp delivers only within 24 hours of the person's last message to the business. Otherwise Meta refuses
    it, and the agent tells the caller the message could not be sent.
@@ -81,5 +83,5 @@ number and the day, and move it, then cancel it: the event moves, then is cancel
 
 - A real phone number, or calls over WhatsApp: calls start from the web page.
 - SMS, and reminders the day before that the patient answers (those need WhatsApp to reach our server).
-- Editing a clinic in the admin panel: its folder is edited by hand.
+- Choosing a business's Google Calendar in the admin panel: it is set on the server (`ORDER_AGENT_CALENDARS`).
 - Real patients: the privacy rules (what is kept, for how long, who may see it) must be agreed first.

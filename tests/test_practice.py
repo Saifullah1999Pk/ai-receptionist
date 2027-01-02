@@ -11,7 +11,7 @@ import pytest
 import yaml
 
 from order_agent.model.package import PackageError, read_header
-from order_agent.model.practice import PracticeError, list_businesses, load_business
+from order_agent.model.practice import PracticeError, list_businesses, load_business, missing_parts
 from order_agent.model.vertical import list_verticals
 
 CLINIC = Path("verticals/clinic")
@@ -156,3 +156,34 @@ def test_a_policy_id_used_twice_is_refused(tmp_path):
     edit(folder, "policies.yaml", lambda d: d["guidance"].append({"id": "tone", "rule": "Again."}))
     with pytest.raises(PracticeError, match="tone is used twice"):
         load_business(folder)
+
+
+# --- spec 025: the staff's number and what an unfinished practice still needs
+
+
+def test_a_practice_without_a_staff_number_has_none():
+    assert load_business(CLINIC).practice.staff_whatsapp is None
+
+
+@pytest.mark.parametrize("given", ["0300 1234567", "+92 300 1234567", "923001234567", "3001234567"])
+def test_the_staff_number_is_kept_in_one_form(tmp_path, given):
+    folder = copy_of(tmp_path)
+    edit(folder, "practice.yaml", lambda d: d.update(staff_whatsapp=given))
+    assert load_business(folder).practice.staff_whatsapp == "+923001234567"
+
+
+@pytest.mark.parametrize("given", ["051 111 222 333", "12345", "not a number", 3001234567])
+def test_a_staff_number_that_is_not_a_pakistani_mobile_is_refused(tmp_path, given):
+    folder = copy_of(tmp_path)
+    edit(folder, "practice.yaml", lambda d: d.update(staff_whatsapp=given))
+    with pytest.raises(PracticeError, match="staff_whatsapp"):
+        load_business(folder)
+
+
+def test_missing_parts_names_only_what_an_unfinished_practice_lacks():
+    full = yaml.safe_load((CLINIC / "practice.yaml").read_text(encoding="utf-8"))
+    assert missing_parts(full) == []
+    empty = {"id": "x", "name": "X", "address": "", "phone": "  ", "providers": [], "services": []}
+    assert missing_parts(empty) == ["an address", "a phone number", "a provider", "a service"]
+    assert missing_parts({**full, "services": None}) == ["a service"]
+    assert missing_parts({**full, "address": None, "providers": "nonsense"}) == ["an address", "a provider"]

@@ -42,6 +42,34 @@ limits are the admin's.
 - **Two tabs:** if the shop changed since the page was opened, a save is refused: reload, then change it again.
 - **Undo:** the last 10 versions are kept; "Bring back" restores one (and keeps the one it replaces).
 
+## Front desks: a clinic or a dentist (spec 025)
+
+A front desk answers a business's calls about its providers, fees and hours, and books appointments
+([docs/clinic.md](clinic.md)). It lives in the shops folder beside the shops, and is made and kept here the same way.
+
+- **New front desk:** under "A new shop or front desk", choose "A front desk", and give the id, name, currency, time
+  zone and what its providers are called (doctor, dentist). It gets the standard front-desk policies
+  (`standard/front-desk-policies.yaml`) and the emergency number 1122 with the standard emergency words
+  (`standard/front-desk-practice.yaml`). It is listed with what it still needs (an address, a phone number, a provider
+  and a service) and is offered to calls after the save that adds them.
+- **What an owner keeps up to date:** the name, address, phone, the staff's WhatsApp number, when the front desk is
+  staffed (one range a day, like `09:00-21:00`), the booking rules (notice and days ahead), the providers (name,
+  other names callers use, role, fee, hours by weekday; several ranges a day, like `10:00-14:00, 16:00-20:00`) and the
+  services (name, minutes, fee, and which providers give them; an empty fee means the provider's own).
+- **Only the admin** changes the emergency number and the words that mean an emergency (a safety rule checked in
+  code), the currency, the time zone and the limits. An owner's save or "Bring back" that would change one is refused.
+- **The staff's WhatsApp number** is where callers' questions go. A business without one gives callers its phone
+  number instead; it never uses another business's number. (The server's `ORDER_AGENT_STAFF_WHATSAPP` is only for the
+  repository's sample clinic.)
+- **Ids:** a provider's or service's id is made from its name at its first save and kept through renames; bookings
+  know a provider by it.
+- **Removing a provider:** their bookings stay in the calendar; move or cancel them there. The assistant still finds
+  and cancels such a booking, but offers no new times with a provider who is gone.
+- **Where bookings go:** the page says "Google Calendar" when the server has a calendar for the business's id
+  (`ORDER_AGENT_CALENDARS`, [docs/clinic.md](clinic.md)), else "a file on the server". Linking a calendar is done on
+  the server.
+- Front desks have no websites list: the widget is for shops only, for now.
+
 ## Websites that may use the widget
 
 A shop's own website can start talk-to-order calls with the widget ([docs/widget.md](widget.md)) only if its address
