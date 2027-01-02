@@ -158,7 +158,7 @@ class Practice(_Strict):
     def _zone(cls, value: str) -> str:
         try:
             ZoneInfo(value)
-        except (ZoneInfoNotFoundError, ValueError):
+        except (ZoneInfoNotFoundError, ValueError, OSError):  # OSError: a name the system cannot open as a file (the review)
             raise ValueError(f"{value!r} is not a time zone (like Asia/Karachi)") from None
         return value
 

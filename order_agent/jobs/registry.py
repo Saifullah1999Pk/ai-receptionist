@@ -225,6 +225,11 @@ class _NoCart:
         raise AssertionError("a check builds the job, it sends nothing")
 
 
+def _sample_ids(verticals_dir: Path) -> set[str]:
+    """The ids of every sample, of both kinds: a shops-folder folder may not take one (the review of 2027-01-02)."""
+    return {read_header(f).id for f in package_folders(verticals_dir)} if verticals_dir.is_dir() else set()
+
+
 class _TalkToOrder:
     """The samples (the repository's ``verticals/``, strict: a broken one stops the start, FR-009 of spec 015) and the
     shops folder the admin panel edits (spec 021): there each shop loads on its own, and one that fails, or whose id is
@@ -267,7 +272,7 @@ class _TalkToOrder:
 
     def _shops(self) -> list[Vertical]:
         samples = self._samples()
-        shops, _ = self._folder_shops({s.id for s in samples})
+        shops, _ = self._folder_shops(_sample_ids(self.verticals_dir))
         return sorted([*samples, *shops], key=lambda v: v.id)
 
     def shop_sites(self, shop_id: str) -> tuple[str, ...]:
@@ -280,7 +285,7 @@ class _TalkToOrder:
 
     def problems(self) -> dict[str, str]:
         """The shops in the shops folder that are skipped, by folder name, with the reason."""
-        return self._folder_shops({s.id for s in self._samples()})[1]
+        return self._folder_shops(_sample_ids(self.verticals_dir))[1]
 
     def page_data(self, now: datetime | None = None) -> dict:
         shops = self._shops()
@@ -399,12 +404,12 @@ class _FrontDesk:
 
     def _businesses(self) -> list[Business]:
         samples = self._samples()
-        found, _ = self._folder_businesses({b.id for b in samples})
+        found, _ = self._folder_businesses(_sample_ids(self.verticals_dir))
         return sorted([*samples, *found], key=lambda b: b.id)
 
     def problems(self) -> dict[str, str]:
         """The front desks in the shops folder that are skipped, by folder name, with the reason."""
-        return self._folder_businesses({b.id for b in self._samples()})[1]
+        return self._folder_businesses(_sample_ids(self.verticals_dir))[1]
 
     def _is_sample(self, business: Business) -> bool:
         """Read from the repository's samples, not the shops folder: decided by where it was read, not by its file."""

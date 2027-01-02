@@ -154,7 +154,7 @@ def _load(path: Path) -> dict[str, Any]:
 def _parse(data: bytes, name: str) -> dict[str, Any]:
     try:
         fields = yaml.safe_load(data.decode("utf-8")) or {}
-    except (UnicodeDecodeError, yaml.YAMLError) as exc:
+    except (UnicodeDecodeError, yaml.YAMLError, RecursionError) as exc:
         raise StoreError(f"{name} cannot be read ({type(exc).__name__})") from None
     if not isinstance(fields, dict):
         raise StoreError(f"{name} does not hold a shop")
@@ -290,8 +290,8 @@ class ShopStore:
         try:
             self._check_desk(folder.name, folder)
             error = ""
-        except StoreError as exc:
-            error = str(exc)
+        except Exception as exc:  # noqa: BLE001 - shown to the admin, never raised: one folder must not hide the list (the review)
+            error = str(exc) or type(exc).__name__
         return ShopEntry(folder.name, name, True, error, FRONT_DESK)
 
     # --- reading
@@ -535,14 +535,19 @@ class ShopStore:
             raise StoreError(f"The business's name must be 1 to {MAX_NAME} characters.")
         zone = edit.get("timezone", current.get("timezone"))
         _check_zone(zone)
+        word = got["provider_word"].strip().lower() if isinstance(got["provider_word"], str) else ""
+        if not _PROVIDER_WORD.fullmatch(word):  # checked on save as on create: it goes into the agent's words (the review)
+            raise StoreError("The provider word must be 1 to 30 letters, such as doctor or dentist.")
         practice = {"id": shop_id, "name": name, "sample": False, "address": got["address"], "phone": got["phone"]}
-        if isinstance(got["staff_whatsapp"], str) and got["staff_whatsapp"].strip():
-            practice["staff_whatsapp"] = got["staff_whatsapp"].strip()
-        elif got["staff_whatsapp"] not in (None, ""):
-            practice["staff_whatsapp"] = got["staff_whatsapp"]  # not text: the practice model refuses it with why
+        staff = got["staff_whatsapp"]
+        if isinstance(staff, str):
+            if staff.strip():  # only spaces is no number (the review)
+                practice["staff_whatsapp"] = staff.strip()
+        elif staff is not None:
+            practice["staff_whatsapp"] = staff  # not text: the practice model refuses it with why
         practice.update({
             "timezone": zone, "currency": edit.get("currency", current.get("currency")),
-            "provider_word": got["provider_word"], "hours": got["hours"] if got["hours"] is not None else {},
+            "provider_word": word, "hours": got["hours"] if got["hours"] is not None else {},
             "emergency": edit.get("emergency", current.get("emergency")),
             "providers": lists["providers"], "services": lists["services"], "booking": booking,
         })
@@ -687,7 +692,7 @@ def _listed(parts: list[str]) -> str:
 def _check_zone(zone: Any) -> None:
     try:
         ZoneInfo(zone)
-    except (ZoneInfoNotFoundError, ValueError, TypeError):
+    except (ZoneInfoNotFoundError, ValueError, TypeError, OSError):  # OSError: a name no file can have (the review)
         raise StoreError(f"Unknown time zone {zone!r}; use a name such as Asia/Karachi.") from None
 
 

@@ -82,3 +82,17 @@ owner): one dentist, Dr Hina Aslam, 10:00-13:00 Monday to Saturday, fee 3500; on
   has ten o'clock, ten thirty, and eleven o'clock free in the morning." (inside her hours).
 - The owner set the fee to 4200 through the store. Call 2, same process setting, no restart: "How much is a dental
   check-up?" -> "A dental check-up with Dr Hina Aslam is 4200 rupees." 3500 was not said.
+
+## The review (2027-01-02)
+
+One full review of the branch: no critical findings; 1 important and 4 minor, all fixed test-first (12 new tests).
+
+- **Important:** one front desk broken by hand (a time zone like `Asia/Kar*chi`, which the system refuses with
+  `OSError`, not the "unknown zone" error; or a deeply nested file, `RecursionError`) made the admin's whole list
+  fail, hiding every business in the panel. The agent was not affected (the registry skipped it). Fixed: the
+  practice model and the store treat `OSError` as an unknown time zone; reading a file treats `RecursionError` as
+  unreadable; a front desk's entry catches anything its check raises and names it, as the menu side already did.
+- The provider word was checked only when a business was made; now on every save too (it goes into the agent's
+  words). A staff number of only spaces is now "none", not refused. The reason shown no longer holds a server path.
+- Ids across the two kinds: a hand-made shops-folder folder that takes a sample's id of the other kind (a menu named
+  `demo_clinic`) is now skipped by the registry too, as the store already showed it.

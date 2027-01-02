@@ -214,3 +214,25 @@ async def test_a_question_to_a_business_without_a_number_sends_nothing_and_gives
     outcome = await handover.dispatch("pass_to_staff", {"name": "Ali Raza", "phone": "0300 1234567", "question": "Is it open?"})
     assert messenger.sent == []
     assert "042 000 111 222" in outcome.message
+
+
+# --- the review of 2027-01-02: ids are unique across both kinds of sample
+
+
+def test_a_hand_made_shop_named_as_a_sample_front_desk_is_skipped(tmp_path):
+    pizza_in(tmp_path, "demo_clinic")
+    reg = registry(tmp_path)
+    assert "demo_clinic" not in talk_choices(reg) and "already used" in reg.shop_problems()["demo_clinic"]
+
+
+def test_a_hand_made_front_desk_named_as_a_sample_shop_is_skipped(tmp_path):
+    business_in(tmp_path, "demo_pizza")
+    reg = registry(tmp_path)
+    assert "demo_pizza" not in desk_choices(reg) and "already used" in reg.shop_problems()["demo_pizza"]
+
+
+def test_a_zone_that_is_no_file_name_is_a_plain_practice_error(tmp_path):
+    from order_agent.model.practice import PracticeError, load_business
+    folder = business_in(tmp_path, "pearl_dental", change=lambda d: d.update(timezone="Asia/Kar*chi"))
+    with pytest.raises(PracticeError, match="time zone"):
+        load_business(folder)
