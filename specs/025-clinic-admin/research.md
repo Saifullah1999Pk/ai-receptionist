@@ -101,3 +101,7 @@ One full review of the branch: no critical findings; 1 important and 4 minor, al
   `ValueError` as unreadable; a header that cannot be read is treated as a shop's (whose checks name it); a front
   desk's entry is listed with a reason whatever its files hold. The menu side's time zone check treats `OSError` too
   (no server path in a shop's reason). 4 more tests.
+- **Re-review 2: "Ready to merge".** Left as they are (minor, contrived hand edits, in the menu side's code from spec
+  021, not this change): YAML type tags in a hand-edited `menu.yaml` (`!!bool abc`, `!!timestamp abc`) or a name
+  that is half a UTF-16 pair can still make the admin's list fail; a front desk whose `vertical.yaml` is broken is
+  listed as a shop whose menu cannot be read.
