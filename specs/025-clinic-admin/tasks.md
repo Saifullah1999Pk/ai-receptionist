@@ -5,15 +5,15 @@ text-mode call on Gemini's free tier); no Ollama.
 
 ## Phase 1: The model and the registry (foundational)
 
-- [ ] T001 `tests/test_practice.py` (RED): `Practice.staff_whatsapp` (absent: None; a Pakistani mobile number kept as
+- [x] T001 `tests/test_practice.py` (RED): `Practice.staff_whatsapp` (absent: None; a Pakistani mobile number kept as
   +923XXXXXXXXX; anything else refused naming the field); `missing_parts` (names only what is missing of address,
   phone, a provider, a service); then `order_agent/model/practice.py` (GREEN).
-- [ ] T002 `tests/test_front_desk_shops.py` (RED): the front desk offers shops-folder businesses beside the samples,
+- [x] T002 `tests/test_front_desk_shops.py` (RED): the front desk offers shops-folder businesses beside the samples,
   read afresh (a new one seen on the next `page_data`); a broken or unfinished one skipped, its reason in
   `shop_problems()`, logged once, the others offered, `check()` passing (SC-004); an id a sample uses skipped; a broken
   sample still stops `check()`; talk-to-order never lists a front-desk folder, nor reports it as a problem (FR-010);
   then `order_agent/jobs/registry.py` (GREEN).
-- [ ] T003 `tests/test_front_desk_shops.py` (RED): the staff number (FR-011, SC-003): a business's own number used;
+- [x] T003 `tests/test_front_desk_shops.py` (RED): the staff number (FR-011, SC-003): a business's own number used;
   a shops-folder business without one never gets the head's `staff_number`, even with `sample: true` in its file;
   a sample still gets it; then `registry.py` (GREEN).
 

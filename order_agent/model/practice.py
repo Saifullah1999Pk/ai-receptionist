@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from order_agent.model.matching import normalise
 from order_agent.model.package import PackageError, package_folders, read_header, read_model
+from order_agent.model.phone_numbers import whatsapp_number
 from order_agent.model.vertical import Policies
 
 FRONT_DESK = "front_desk"
@@ -130,6 +131,7 @@ class Practice(_Strict):
     sample: bool = False
     address: str = Field(min_length=1)
     phone: str = Field(min_length=1)
+    staff_whatsapp: str | None = None  # spec 025: where this business's callers' questions go; +923XXXXXXXXX
     timezone: str
     currency: str = Field(pattern=r"^[A-Z]{3}$")
     provider_word: str = Field(default="provider", min_length=1)  # what the people on ``providers`` are called: doctor, dentist
@@ -140,6 +142,16 @@ class Practice(_Strict):
     booking: Booking = Booking()
 
     _hours = field_validator("hours", mode="before")(lambda cls, v: _weekly(v, several=False))
+
+    @field_validator("staff_whatsapp", mode="before")
+    @classmethod
+    def _staff(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        number = whatsapp_number(value) if isinstance(value, str) else None
+        if number is None:
+            raise ValueError(f"{value!r} is not a Pakistani mobile number (like 0300 1234567)")
+        return number
 
     @field_validator("timezone")
     @classmethod
@@ -260,6 +272,17 @@ def load_business(folder: Path) -> Business:
         raise PracticeError(f"{folder.name}/{package.details}: id {practice.id!r} is not the package's id {package.id!r}")
     return Business(id=package.id, kind=package.kind, job=package.job, capabilities=package.capabilities,
                     practice=practice, policies=policies, folder=folder)
+
+
+def missing_parts(raw: Any) -> list[str]:
+    """What an unfinished practice file still lacks before the agent can offer it (spec 025 FR-002): an address, a
+    phone number, a provider, a service; only those missing, in that order."""
+    raw = raw if isinstance(raw, dict) else {}
+    missing = [label for key, label in (("address", "an address"), ("phone", "a phone number"))
+               if not isinstance(raw.get(key), str) or not raw[key].strip()]
+    missing += [label for key, label in (("providers", "a provider"), ("services", "a service"))
+                if not isinstance(raw.get(key), list) or not raw[key]]
+    return missing
 
 
 def list_businesses(root: Path = Path("verticals"), job: str = FRONT_DESK) -> list[Business]:
