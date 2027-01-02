@@ -154,7 +154,7 @@ def _load(path: Path) -> dict[str, Any]:
 def _parse(data: bytes, name: str) -> dict[str, Any]:
     try:
         fields = yaml.safe_load(data.decode("utf-8")) or {}
-    except (UnicodeDecodeError, yaml.YAMLError, RecursionError) as exc:
+    except (ValueError, yaml.YAMLError, RecursionError) as exc:  # ValueError: also an impossible date, not UTF-8
         raise StoreError(f"{name} cannot be read ({type(exc).__name__})") from None
     if not isinstance(fields, dict):
         raise StoreError(f"{name} does not hold a shop")
@@ -209,7 +209,7 @@ class ShopStore:
         """The folder's job; a header that cannot be read is treated as a shop's, whose checks then name the fault."""
         try:
             return read_header(folder).job
-        except PackageError:
+        except Exception:  # noqa: BLE001 - any broken header (nested, odd bytes): the shop's checks name it (the re-review)
             return TALK
 
     @staticmethod
@@ -274,7 +274,14 @@ class ShopStore:
         return ShopEntry(sample_id, _load(folder / "menu.yaml").get("name", sample_id), False)
 
     def _desk_entry(self, folder: Path, samples: dict[str, Path]) -> ShopEntry:
-        """A front desk in the shops folder, with why the agent does not offer it (spec 025 FR-002, FR-009)."""
+        """A front desk in the shops folder, with why the agent does not offer it (spec 025 FR-002, FR-009). Whatever its
+        files hold, it is listed with a reason, never raised: one folder must not hide the list (the re-review)."""
+        try:
+            return self._checked_desk_entry(folder, samples)
+        except Exception as exc:  # noqa: BLE001 - shown to the admin
+            return ShopEntry(folder.name, folder.name, True, str(exc) or type(exc).__name__, FRONT_DESK)
+
+    def _checked_desk_entry(self, folder: Path, samples: dict[str, Path]) -> ShopEntry:
         try:
             details, _ = self._files_of(folder)
             raw = _load(folder / details)

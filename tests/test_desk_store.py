@@ -344,7 +344,12 @@ def test_an_owner_cannot_bring_back_a_version_with_other_emergency_words(tmp_pat
     lambda p: p.write_text(p.read_text(encoding="utf-8").replace("Asia/Karachi", "Asia/Kar*chi"), encoding="utf-8"),
     lambda p: p.write_text("a: " + "[" * 5000 + "]" * 5000 + "\n", encoding="utf-8"),
     lambda p: p.write_bytes(b"\xff\xfe not utf-8"),
-], ids=["zone that is not a file name", "deeply nested", "not utf-8"])
+    lambda p: p.write_text(p.read_text(encoding="utf-8") + "zzz: 2027-13-45\n", encoding="utf-8"),
+    lambda p: (p.parent / "vertical.yaml").write_text("a: " + "[" * 5000 + "]" * 5000 + "\n", encoding="utf-8"),
+    lambda p: (p.parent / "vertical.yaml").write_text((p.parent / "vertical.yaml").read_text(encoding="utf-8")
+                                                       .replace("details: practice.yaml", 'details: "a\\0b"'), encoding="utf-8"),
+], ids=["zone that is not a file name", "deeply nested", "not utf-8", "impossible date", "deeply nested header",
+        "null in a file name"])
 def test_a_front_desk_broken_by_hand_is_named_and_the_list_still_works(tmp_path, change):
     store = _saved(tmp_path)
     store.create("hand_made", "Hand Made", "PKR", "Asia/Karachi", job=FRONT_DESK)
@@ -383,3 +388,15 @@ def test_a_staff_number_of_only_spaces_is_none(tmp_path):
     store.save(ID, _edit(staff_whatsapp="0301 7654321"), store.read(ID).version, admin=False)
     store.save(ID, _edit(staff_whatsapp="   "), store.read(ID).version, admin=False)
     assert "staff_whatsapp" not in _practice(tmp_path)
+
+
+def test_a_shop_with_a_zone_no_file_can_have_is_named_without_a_server_path(tmp_path):
+    store = _store(tmp_path)
+    store.create("corner_cafe", "Corner Cafe", "PKR", "Asia/Karachi")
+    store.save("corner_cafe", {"details": {"name": "Corner Cafe"},
+                               "sections": [{"name": "Drinks", "items": [{"name": "Tea", "price": 150}]}], "toppings": []},
+               store.read("corner_cafe").version, admin=False)
+    path = tmp_path / "shops" / "corner_cafe" / "menu.yaml"
+    path.write_text(path.read_text(encoding="utf-8").replace("Asia/Karachi", "Asia/Kar*chi"), encoding="utf-8")
+    entry = next(e for e in store.entries() if e.id == "corner_cafe")
+    assert entry.error and "zoneinfo" not in entry.error.lower()

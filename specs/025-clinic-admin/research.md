@@ -96,3 +96,8 @@ One full review of the branch: no critical findings; 1 important and 4 minor, al
   words). A staff number of only spaces is now "none", not refused. The reason shown no longer holds a server path.
 - Ids across the two kinds: a hand-made shops-folder folder that takes a sample's id of the other kind (a menu named
   `demo_clinic`) is now skipped by the registry too, as the store already showed it.
+- **Re-review 1:** the important finding was only partly fixed. An impossible date in `practice.yaml`, a deeply
+  nested `vertical.yaml`, or a null in a file name still made the list fail. Fixed: reading a file treats any
+  `ValueError` as unreadable; a header that cannot be read is treated as a shop's (whose checks name it); a front
+  desk's entry is listed with a reason whatever its files hold. The menu side's time zone check treats `OSError` too
+  (no server path in a shop's reason). 4 more tests.

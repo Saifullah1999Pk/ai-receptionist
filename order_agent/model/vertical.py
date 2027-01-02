@@ -186,7 +186,7 @@ class Catalogue(_Strict):
     def _zone(cls, value: str) -> str:
         try:
             ZoneInfo(value)
-        except (ZoneInfoNotFoundError, ValueError):
+        except (ZoneInfoNotFoundError, ValueError, OSError):  # OSError: a name no file can have (spec 025 review)
             raise ValueError(f"unknown timezone {value!r}") from None
         return value
 
